@@ -61,6 +61,16 @@ set_target_properties(${PLUGIN_NAME} PROPERTIES
   CXX_VISIBILITY_PRESET hidden
 )
 
+# Visual Studio only compares timestamps, and the files of a newer version can
+# be older than the last build. With the version in the command line, an upgrade
+# always compiles them again.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../pubspec.yaml" PACKAGE_VERSION
+     REGEX "^version: ")
+string(REPLACE "version: " "" PACKAGE_VERSION "${PACKAGE_VERSION}")
+target_compile_definitions(${PLUGIN_NAME} PRIVATE
+  WEBVIEW_FLUTTER_WINDOWS_VERSION="${PACKAGE_VERSION}"
+)
+
 # Add dependencies
 target_link_libraries(${PLUGIN_NAME} PRIVATE
   "${WEBVIEW_PACKAGE_DIR}/${WEBVIEW_TARGETS}"
