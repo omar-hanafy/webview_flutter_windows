@@ -184,7 +184,8 @@ void main() {
     await _expectStarts(tester);
     await _runner.invokeMethod<void>('shutDownDispatcherQueue');
     await waitUntil(
-      () async => !await hasDispatcherQueue(),
+      () async =>
+          (await _runner.invokeMethod<bool>('dispatcherQueueIsShutDown'))!,
       () => 'The dispatcher queue did not shut down.',
     );
 

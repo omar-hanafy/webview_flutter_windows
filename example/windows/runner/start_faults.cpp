@@ -24,8 +24,11 @@ bool g_software_works = false;
 // ... or a device on top of this one, which can be removed.
 ComPtr<ID3D12Device5> g_removable_device;
 
-// The dispatcher queue that another plugin could have created.
+// The dispatcher queue that another plugin could have created, and its
+// shutdown. Windows Server 2022 crashes if nobody keeps the action until the
+// queue is gone.
 ComPtr<ABI::Windows::System::IDispatcherQueueController> g_queue_controller;
+ComPtr<ABI::Windows::Foundation::IAsyncAction> g_queue_shutdown;
 
 // The plugin calls this instead of D3D11CreateDevice().
 HRESULT WINAPI CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE type,
@@ -165,10 +168,19 @@ HRESULT CreateDispatcherQueue() {
 }
 
 HRESULT ShutDownDispatcherQueue() {
-  ComPtr<ABI::Windows::Foundation::IAsyncAction> action;
-  const HRESULT hr = g_queue_controller->ShutdownQueueAsync(&action);
+  const HRESULT hr = g_queue_controller->ShutdownQueueAsync(&g_queue_shutdown);
   g_queue_controller = nullptr;
   return hr;
+}
+
+// Asks the shutdown itself. On Windows Server 2022 the thread still has the
+// queue afterwards, as long as the plugin holds a reference to it.
+bool DispatcherQueueIsShutDown() {
+  ComPtr<IAsyncInfo> info;
+  AsyncStatus status = AsyncStatus::Started;
+  return SUCCEEDED(g_queue_shutdown.As(&info)) &&
+         SUCCEEDED(info->get_Status(&status)) &&
+         status == AsyncStatus::Completed;
 }
 
 }  // namespace
@@ -178,6 +190,10 @@ bool HandleStartFault(const flutter::MethodCall<>& call,
   const std::string& name = call.method_name();
   if (name == "hasDispatcherQueue") {
     result.Success(flutter::EncodableValue(HasDispatcherQueue()));
+    return true;
+  }
+  if (name == "dispatcherQueueIsShutDown") {
+    result.Success(flutter::EncodableValue(DispatcherQueueIsShutDown()));
     return true;
   }
   if (name == "hasGraphicsCard") {
