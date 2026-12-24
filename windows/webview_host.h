@@ -12,33 +12,18 @@
 #include "webview_platform.h"
 #include "windows.ui.composition.h"
 
-struct WebviewCreationError {
-  HRESULT hr;
-  std::string message;
-
-  explicit WebviewCreationError(HRESULT hr, std::string message)
-      : hr(hr), message(message) {}
-
-  static std::unique_ptr<WebviewCreationError> create(
-      HRESULT hr, const std::string message) {
-    return std::make_unique<WebviewCreationError>(hr, message);
-  }
-};
-
+// The compositor and the browser environment of one engine. It exists as long
+// as a webview does, and the next one after that starts with a new host.
 class WebviewHost : public std::enable_shared_from_this<WebviewHost> {
  public:
-  typedef std::function<void(std::unique_ptr<Webview>,
-                             std::unique_ptr<WebviewCreationError>)>
+  typedef std::function<void(StartResult<std::unique_ptr<Webview>>)>
       WebviewCreationCallback;
-  typedef std::function<void(wil::com_ptr<ICoreWebView2CompositionController>,
-                             std::unique_ptr<WebviewCreationError>)>
-      CompositionControllerCreationCallback;
-  typedef std::function<void(wil::com_ptr<ICoreWebView2PointerInfo>,
-                             std::unique_ptr<WebviewCreationError>)>
+  // Called with nothing if WebView2 cannot create the pointer info.
+  typedef std::function<void(wil::com_ptr<ICoreWebView2PointerInfo>)>
       PointerInfoCreationCallback;
 
-  static std::shared_ptr<WebviewHost> Create(
-      WebviewPlatform* platform,
+  [[nodiscard]] static StartResult<std::shared_ptr<WebviewHost>> Create(
+      std::shared_ptr<WebviewPlatform> platform,
       std::optional<std::wstring> user_data_directory = std::nullopt,
       std::optional<std::wstring> browser_exe_path = std::nullopt,
       std::optional<std::string> arguments = std::nullopt);
@@ -50,17 +35,28 @@ class WebviewHost : public std::enable_shared_from_this<WebviewHost> {
 
   void CreateWebViewPointerInfo(PointerInfoCreationCallback cb);
 
-  winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor()
+  GraphicsContext* graphics_context() const {
+    return platform_->graphics_context();
+  }
+  const winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>& compositor()
       const {
     return compositor_;
   }
 
  private:
+  typedef std::function<void(
+      StartResult<wil::com_ptr<ICoreWebView2CompositionController>>)>
+      CompositionControllerCreationCallback;
+
+  // Declared first, so that everything made with it goes before it does.
+  std::shared_ptr<WebviewPlatform> platform_;
   winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor_;
   wil::com_ptr<ICoreWebView2Environment3> webview_env_;
 
-  WebviewHost(WebviewPlatform* platform,
-              wil::com_ptr<ICoreWebView2Environment3> webview_env);
+  WebviewHost(
+      std::shared_ptr<WebviewPlatform> platform,
+      winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,
+      wil::com_ptr<ICoreWebView2Environment3> webview_env);
   void CreateWebViewCompositionController(
       HWND hwnd, CompositionControllerCreationCallback cb);
 };

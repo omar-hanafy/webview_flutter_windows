@@ -312,6 +312,10 @@ jobs:
       - name: Run the WebView2 lifecycle
         working-directory: example
         run: flutter test integration_test/controller_lifecycle_test.dart -d windows --reporter expanded
+      - name: Run the start failure tests
+        timeout-minutes: 10
+        working-directory: example
+        run: flutter test integration_test/start_failure_test.dart -d windows --reporter expanded
       - name: Run the keyboard focus tests
         if: ${{ !matrix.peer }}
         timeout-minutes: 10
@@ -324,6 +328,7 @@ jobs:
         run: flutter test integration_test/webview_windows -d windows --reporter expanded
       - name: Run the multi-window tests
         if: ${{ !matrix.peer }}
+        timeout-minutes: 10
         working-directory: example
         run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/multi_window_test.dart -d windows
 

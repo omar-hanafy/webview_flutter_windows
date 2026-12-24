@@ -146,10 +146,10 @@ If the app never needed the menus, do nothing (many apps preferred them off).
 
 ## Step 9: Native toolchain (build machines, not Dart)
 
-Visual Studio 2022 with the Desktop development with C++ workload, CMake
-3.20+. The plugin now builds as C++23 and no longer forces `cxx_std_20` onto
-the consuming app; if the app's own `windows/runner` native code silently
-relied on that propagation, add to the runner's `CMakeLists.txt`:
+Visual Studio 2022 17.3 or newer with the Desktop development with C++
+workload, CMake 3.20+. The plugin now builds as C++23 and no longer forces
+`cxx_std_20` onto the consuming app; if the app's own `windows/runner` native
+code silently relied on that propagation, add to the runner's `CMakeLists.txt`:
 `target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)`. WebView2 SDK
 and WIL come from NuGet at configure time (SHA-256-verified bootstrap); on
 blocked networks install `nuget.exe` into `PATH`.

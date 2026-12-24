@@ -6,6 +6,8 @@
 #include <wil/resource.h>
 #include <windows.h>
 
+#include <iostream>
+#include <list>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,12 +32,8 @@ constexpr auto kMethodReclaimFocus = "reclaimFocus";
 
 constexpr auto kErrorCodeInvalidId = "invalid_id";
 constexpr auto kErrorCodeInvalidArguments = "invalid_arguments";
-constexpr auto kErrorCodeEnvironmentCreationFailed =
-    "environment_creation_failed";
 constexpr auto kErrorCodeEnvironmentAlreadyInitialized =
     "environment_already_initialized";
-constexpr auto kErrorCodeWebviewCreationFailed = "webview_creation_failed";
-constexpr auto kErrorUnsupportedPlatform = "unsupported_platform";
 
 template <typename T>
 std::optional<T> GetOptionalValue(const flutter::EncodableMap& map,
@@ -48,6 +46,14 @@ std::optional<T> GetOptionalValue(const flutter::EncodableMap& map,
     }
   }
   return std::nullopt;
+}
+
+// Answers with why a webview did not start. Also prints it, for a developer
+// whose app doesn't show the exception.
+void ReplyStartError(flutter::MethodResult<flutter::EncodableValue>& result,
+                     const StartError& error) {
+  std::cerr << error.message() << std::endl;
+  ReplyError(result, error, error.step.code);
 }
 
 class WebviewFlutterWindowsPlugin : public flutter::Plugin {
@@ -68,15 +74,16 @@ class WebviewFlutterWindowsPlugin : public flutter::Plugin {
     std::optional<std::string> additional_arguments;
   };
 
-  std::unique_ptr<WebviewPlatform> platform_;
-  // Shared only so that a pending creation can tell whether it still exists.
+  // What the next webview starts with. Only ever something that works, because
+  // a failure clears both. Open webviews and pending creations keep theirs.
+  std::shared_ptr<WebviewPlatform> platform_;
   std::shared_ptr<WebviewHost> webview_host_;
   EnvironmentOptions environment_options_{};
   std::unordered_map<int64_t, std::unique_ptr<WebviewBridge>> instances_;
-  // Creations whose async completion is still outstanding. The environment
-  // must not be released while any of these exist: the completion handler
-  // still runs on the host.
-  int pending_creations_ = 0;
+  // The host of each creation whose async completion is still outstanding. The
+  // completion handler only looks whether its host still exists, so this keeps
+  // it until then and abandons these creations when the plugin goes.
+  std::list<std::shared_ptr<WebviewHost>> pending_creations_;
 
   // Registration id of the top-level window proc delegate that forwards
   // window moves to the live webviews.
@@ -85,7 +92,11 @@ class WebviewFlutterWindowsPlugin : public flutter::Plugin {
   flutter::TextureRegistrar* textures_;
   flutter::BinaryMessenger* messenger_;
 
-  bool InitPlatform();
+  // Creates |webview_host_|, and |platform_| if there is none.
+  [[nodiscard]] StartResult<void> CreateHost(const EnvironmentOptions& options);
+
+  // Makes the next webview start from nothing.
+  void ForgetPlatform();
 
   // Returns the HWND of the Flutter view, or nullptr if unavailable.
   HWND GetFlutterViewHwnd();
@@ -151,16 +162,11 @@ void WebviewFlutterWindowsPlugin::HandleMethodCall(
     // The environment can be (re)configured whenever no webviews are alive:
     // it is released when the last instance is disposed, so a later call can
     // legitimately set up a different configuration.
-    if (!instances_.empty() || pending_creations_ > 0) {
+    if (!instances_.empty() || !pending_creations_.empty()) {
       return result->Error(
           kErrorCodeEnvironmentAlreadyInitialized,
           "The webview environment cannot be configured while webviews "
           "exist. Dispose all WebviewControllers first.");
-    }
-
-    if (!InitPlatform()) {
-      return result->Error(kErrorUnsupportedPlatform,
-                           "The platform is not supported");
     }
 
     const auto map =
@@ -182,22 +188,17 @@ void WebviewFlutterWindowsPlugin::HandleMethodCall(
     if (user_data_path) {
       options.user_data_path = util::Utf16FromUtf8(*user_data_path);
     } else {
-      options.user_data_path = platform_->GetDefaultDataDirectory();
+      options.user_data_path = WebviewPlatform::GetDefaultDataDirectory();
     }
 
     options.additional_arguments =
         GetOptionalValue<std::string>(*map, "additionalArguments");
 
-    webview_host_ = nullptr;
-    auto host = WebviewHost::Create(platform_.get(), options.user_data_path,
-                                    options.browser_exe_path,
-                                    options.additional_arguments);
-    if (!host) {
-      return result->Error(kErrorCodeEnvironmentCreationFailed);
+    if (const auto created = CreateHost(options); !created) {
+      return ReplyStartError(*result, created.error());
     }
 
     environment_options_ = std::move(options);
-    webview_host_ = std::move(host);
     return result->Success();
   }
 
@@ -254,7 +255,7 @@ void WebviewFlutterWindowsPlugin::HandleMethodCall(
         // still runs on the host), release the environment so the browser
         // processes can shut down and a later initializeEnvironment can
         // reconfigure it.
-        if (instances_.empty() && pending_creations_ == 0) {
+        if (instances_.empty() && pending_creations_.empty()) {
           webview_host_ = nullptr;
         }
         return result->Success();
@@ -268,64 +269,49 @@ void WebviewFlutterWindowsPlugin::HandleMethodCall(
 
 void WebviewFlutterWindowsPlugin::CreateWebviewInstance(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-  if (!InitPlatform()) {
-    return result->Error(kErrorUnsupportedPlatform,
-                         "The platform is not supported");
-  }
-
   // Created before the environment, so a failure here leaves nothing to undo.
   auto message_window = util::CreateMessageWindow();
   if (!message_window) {
-    const auto error = GetLastError();
-    return result->Error(
-        kErrorCodeWebviewCreationFailed,
-        std::format("Creating the message window failed (error {}).", error));
+    return ReplyStartError(
+        *result, StartError{start_step::kMessageWindow, "CreateMessageWindow",
+                            LastErrorResult()});
   }
 
+  // A removed graphics device never comes back.
+  if (platform_ && platform_->graphics_context()->IsDeviceRemoved()) {
+    ForgetPlatform();
+  }
   if (!webview_host_) {
     // Recreate the environment from the stored options so a webview created
     // after the previous environment was released behaves identically.
-    auto user_data_path = environment_options_.user_data_path
-                              ? environment_options_.user_data_path
-                              : platform_->GetDefaultDataDirectory();
-    webview_host_ = WebviewHost::Create(
-        platform_.get(), user_data_path, environment_options_.browser_exe_path,
-        environment_options_.additional_arguments);
-    if (!webview_host_) {
-      return result->Error(kErrorCodeEnvironmentCreationFailed);
+    auto options = environment_options_;
+    if (!options.user_data_path) {
+      options.user_data_path = WebviewPlatform::GetDefaultDataDirectory();
+    }
+    if (const auto created = CreateHost(options); !created) {
+      return ReplyStartError(*result, created.error());
     }
   }
 
   std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>
       shared_result = std::move(result);
-  ++pending_creations_;
+  const auto creation =
+      pending_creations_.insert(pending_creations_.end(), webview_host_);
   webview_host_->CreateWebview(
       message_window.release(), GetFlutterViewHwnd(), true, true,
-      [shared_result, this](std::unique_ptr<Webview> webview,
-                            std::unique_ptr<WebviewCreationError> error) {
-        --pending_creations_;
-        if (!webview) {
-          // A failed creation may have been the only reason the environment
-          // was alive; apply the same release-on-zero rule as dispose.
-          if (instances_.empty() && pending_creations_ == 0) {
-            webview_host_ = nullptr;
-          }
-          if (error) {
-            return shared_result->Error(
-                kErrorCodeWebviewCreationFailed,
-                std::format(
-                    "Creating the webview failed: {} (HRESULT: {:#010x})",
-                    error->message, error->hr));
-          }
-          return shared_result->Error(kErrorCodeWebviewCreationFailed,
-                                      "Creating the webview failed.");
+      [shared_result, this,
+       creation](StartResult<std::unique_ptr<Webview>> webview) {
+        pending_creations_.erase(creation);
+        auto bridge = webview ? WebviewBridge::Create(messenger_, textures_,
+                                                      std::move(*webview))
+                              : std::unexpected(webview.error());
+        if (!bridge) {
+          ForgetPlatform();
+          return ReplyStartError(*shared_result, bridge.error());
         }
 
-        auto bridge = std::make_unique<WebviewBridge>(
-            messenger_, textures_, platform_->graphics_context(),
-            std::move(webview));
-        auto texture_id = bridge->texture_id();
-        instances_[texture_id] = std::move(bridge);
+        const auto texture_id = (*bridge)->texture_id();
+        instances_[texture_id] = std::move(*bridge);
 
         auto response = flutter::EncodableValue(flutter::EncodableMap{
             {flutter::EncodableValue("textureId"),
@@ -336,11 +322,36 @@ void WebviewFlutterWindowsPlugin::CreateWebviewInstance(
       });
 }
 
-bool WebviewFlutterWindowsPlugin::InitPlatform() {
-  if (!platform_) {
-    platform_ = std::make_unique<WebviewPlatform>();
+StartResult<void> WebviewFlutterWindowsPlugin::CreateHost(
+    const EnvironmentOptions& options) {
+  webview_host_ = nullptr;
+  const bool kept = platform_ != nullptr;
+  if (!kept) {
+    auto platform = WebviewPlatform::Create();
+    if (!platform) {
+      return std::unexpected(platform.error());
+    }
+    platform_ = std::move(*platform);
   }
-  return platform_->IsSupported();
+  auto host = WebviewHost::Create(platform_, options.user_data_path,
+                                  options.browser_exe_path,
+                                  options.additional_arguments);
+  if (!host) {
+    ForgetPlatform();
+    // A platform from an earlier start may have stopped working, for example
+    // because the owner of the queue shut it down. Only a new one can tell.
+    if (kept) {
+      return CreateHost(options);
+    }
+    return std::unexpected(host.error());
+  }
+  webview_host_ = std::move(*host);
+  return {};
+}
+
+void WebviewFlutterWindowsPlugin::ForgetPlatform() {
+  platform_ = nullptr;
+  webview_host_ = nullptr;
 }
 
 HWND WebviewFlutterWindowsPlugin::GetFlutterViewHwnd() {

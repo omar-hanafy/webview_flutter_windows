@@ -13,13 +13,12 @@ namespace {
 const int kNumBuffers = 1;
 }  // namespace
 
-TextureBridge::TextureBridge(GraphicsContext* graphics_context,
-                             ABI::Windows::UI::Composition::IVisual* visual)
-    : graphics_context_(graphics_context) {
-  capture_item_ =
-      graphics_context_->CreateGraphicsCaptureItemFromVisual(visual);
-  assert(capture_item_);
-
+TextureBridge::TextureBridge(
+    GraphicsContext* graphics_context,
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+        capture_item)
+    : graphics_context_(graphics_context),
+      capture_item_(std::move(capture_item)) {
   capture_item_->add_Closed(
       Microsoft::WRL::Callback<ABI::Windows::Foundation::ITypedEventHandler<
           ABI::Windows::Graphics::Capture::GraphicsCaptureItem*,
@@ -42,25 +41,33 @@ void TextureBridge::Close() {
     capture_item_->remove_Closed(on_closed_token_);
     capture_item_ = nullptr;
   }
-  frame_pool_ = nullptr;
   last_frame_ = nullptr;
 }
 
-bool TextureBridge::Start() {
+StartResult<void> TextureBridge::Start() {
   const std::lock_guard<std::mutex> lock(mutex_);
-  if (is_running_ || !capture_item_) {
-    return false;
+  if (!capture_item_) {
+    return {};
+  }
+  if (is_running_) {
+    if (!graphics_context_->IsDeviceRemoved()) {
+      return {};
+    }
+    // No frame will arrive any more. Starting again fails and says why.
+    StopInternal();
   }
 
   ABI::Windows::Graphics::SizeInt32 size;
   capture_item_->get_Size(&size);
 
-  frame_pool_ = graphics_context_->CreateCaptureFramePool(
-      graphics_context_->device(),
+  auto frame_pool = graphics_context_->CreateCaptureFramePool(
       static_cast<ABI::Windows::Graphics::DirectX::DirectXPixelFormat>(
           kPixelFormat),
       kNumBuffers, size);
-  assert(frame_pool_);
+  if (!frame_pool) {
+    return std::unexpected(frame_pool.error());
+  }
+  frame_pool_ = std::move(*frame_pool);
 
   frame_pool_->add_FrameArrived(
       Microsoft::WRL::Callback<ABI::Windows::Foundation::ITypedEventHandler<
@@ -75,18 +82,20 @@ bool TextureBridge::Start() {
           .Get(),
       &on_frame_arrived_token_);
 
-  if (FAILED(frame_pool_->CreateCaptureSession(capture_item_.get(),
-                                               capture_session_.put()))) {
-    std::cerr << "Creating capture session failed." << std::endl;
-    return false;
+  const char* call = "CreateCaptureSession";
+  HRESULT hr = frame_pool_->CreateCaptureSession(capture_item_.get(),
+                                                 capture_session_.put());
+  if (SUCCEEDED(hr)) {
+    call = "StartCapture";
+    hr = capture_session_->StartCapture();
+  }
+  if (FAILED(hr)) {
+    StopInternal();
+    return StartFailure(start_step::kCapture, call, hr);
   }
 
-  if (SUCCEEDED(capture_session_->StartCapture())) {
-    is_running_ = true;
-    return true;
-  }
-
-  return false;
+  is_running_ = true;
+  return {};
 }
 
 void TextureBridge::Stop() {
@@ -95,14 +104,16 @@ void TextureBridge::Stop() {
 }
 
 void TextureBridge::StopInternal() {
-  if (is_running_) {
-    is_running_ = false;
-    frame_pool_->remove_FrameArrived(on_frame_arrived_token_);
-    auto closable =
-        capture_session_.try_as<ABI::Windows::Foundation::IClosable>();
-    assert(closable);
-    closable->Close();
+  is_running_ = false;
+  if (capture_session_) {
+    capture_session_.try_as<ABI::Windows::Foundation::IClosable>()->Close();
     capture_session_ = nullptr;
+  }
+  if (frame_pool_) {
+    frame_pool_->remove_FrameArrived(on_frame_arrived_token_);
+    // Only releasing the pool would leave its handles behind.
+    frame_pool_.try_as<ABI::Windows::Foundation::IClosable>()->Close();
+    frame_pool_ = nullptr;
   }
 }
 
