@@ -477,7 +477,8 @@ These errors have a known cause:
   When the graphics device is removed, for example because its driver was
   updated, open webviews also stop painting. The widget reports that when its
   size or position changes the next time. Dispose their controllers and create
-  new ones.
+  new ones. If a page is changing when the device is removed, an error inside
+  Windows can end the app.
 - **The build fails next to `flutter_inappwebview_windows` 0.6.0.** Use Visual
   Studio 2022 for its legacy C++ coroutine headers.
 - **The build cannot download NuGet**: install

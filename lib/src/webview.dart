@@ -1050,7 +1050,8 @@ class WebviewController extends ValueNotifier<WebviewValue> {
 /// If the page cannot be shown, the widget stays blank and reports the reason
 /// to [FlutterError.onError]. If the graphics device is removed while the page
 /// is shown, the widget stops painting and reports that when its size or
-/// position changes the next time.
+/// position changes the next time. If the page is changing at that moment, an
+/// error inside Windows can end the app.
 class Webview extends StatefulWidget {
   /// The controller backing this webview.
   final WebviewController controller;
