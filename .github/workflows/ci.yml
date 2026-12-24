@@ -192,6 +192,15 @@ jobs:
           cmake -S windows/test -B build/native_tests
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path build/native_tests/nuget.exe) { throw 'The old file still stops other plugins.' }
+      - name: Keep another plugin's nuget.exe of the same version in a new folder
+        shell: pwsh
+        run: |
+          New-Item build/new_folder -ItemType Directory
+          Copy-Item build/native_tests/nuget-*.exe build/new_folder/nuget.exe
+          cd build/new_folder
+          cmake -P ../../windows/cmake/nuget.cmake
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path nuget.exe)) { throw 'The file of the other plugin is gone.' }
       - name: Build
         run: cmake --build build/native_tests --config Release
       - name: Run

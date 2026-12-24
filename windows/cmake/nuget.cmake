@@ -21,9 +21,11 @@ if(NOT NUGET)
   message(NOTICE "Nuget is not installed. Using ${NUGET}.")
 
   # Versions up to 1.3.3 left nuget 7.6.0 in the top-level folder. Removing it
-  # once lets an app upgrade without "flutter clean".
+  # once lets an app upgrade without "flutter clean". Where this plugin was never
+  # built before, the file belongs to another plugin.
   set(_old_nuget "${CMAKE_BINARY_DIR}/nuget.exe")
-  if(EXISTS "${_old_nuget}" AND NOT EXISTS "${NUGET}")
+  if(EXISTS "${_old_nuget}" AND NOT EXISTS "${NUGET}"
+     AND EXISTS "${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake")
     file(SHA256 "${_old_nuget}" _old_nuget_hash)
     if(_old_nuget_hash STREQUAL "751ee5e79481626a428c1241dc7f94bca2739b32588e669715bc5fb54d8fb8a2")
       file(REMOVE "${_old_nuget}")
