@@ -5,6 +5,7 @@
 #include <wil/com.h>
 
 #include <functional>
+#include <memory>
 
 #include "graphics_context.h"
 #include "webview.h"
@@ -24,7 +25,7 @@ struct WebviewCreationError {
   }
 };
 
-class WebviewHost {
+class WebviewHost : public std::enable_shared_from_this<WebviewHost> {
  public:
   typedef std::function<void(std::unique_ptr<Webview>,
                              std::unique_ptr<WebviewCreationError>)>
@@ -36,12 +37,14 @@ class WebviewHost {
                              std::unique_ptr<WebviewCreationError>)>
       PointerInfoCreationCallback;
 
-  static std::unique_ptr<WebviewHost> Create(
+  static std::shared_ptr<WebviewHost> Create(
       WebviewPlatform* platform,
       std::optional<std::wstring> user_data_directory = std::nullopt,
       std::optional<std::wstring> browser_exe_path = std::nullopt,
       std::optional<std::string> arguments = std::nullopt);
 
+  // Calls |callback| with the webview or an error. If the host is destroyed
+  // first, the creation is abandoned and |callback| is never called.
   void CreateWebview(HWND hwnd, HWND flutter_view_hwnd, bool offscreen_only,
                      bool owns_window, WebviewCreationCallback callback);
 

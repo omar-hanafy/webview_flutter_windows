@@ -19,6 +19,12 @@ class WebviewBridge {
                 std::unique_ptr<Webview> webview);
   ~WebviewBridge();
 
+  // Stops handling method calls. The plugin calls this when Dart disposes the
+  // webview. The destructor must not do it: an engine that closes detaches its
+  // messenger before it destroys its plugins, and using the messenger after
+  // that crashes.
+  void StopHandlingMethodCalls();
+
   TextureBridge* texture_bridge() const { return texture_bridge_.get(); }
 
   int64_t texture_id() const { return texture_id_; }

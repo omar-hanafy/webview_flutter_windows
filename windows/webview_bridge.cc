@@ -249,7 +249,6 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
 }
 
 WebviewBridge::~WebviewBridge() {
-  method_channel_->SetMethodCallHandler(nullptr);
   texture_registrar_->UnregisterTexture(texture_id_);
   // Tear down explicitly in a safe order: ~Webview closes the WebView2
   // controller, which can synchronously raise LostFocus and try to emit
@@ -257,6 +256,10 @@ WebviewBridge::~WebviewBridge() {
   // destroy the sink first, leaving that callback with a dangling reference.
   event_sink_ = nullptr;
   webview_ = nullptr;
+}
+
+void WebviewBridge::StopHandlingMethodCalls() {
+  method_channel_->SetMethodCallHandler(nullptr);
 }
 
 void WebviewBridge::RegisterEventHandlers() {

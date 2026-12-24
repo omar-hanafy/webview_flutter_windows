@@ -69,7 +69,8 @@ class WebviewWindowsPlugin : public flutter::Plugin {
   };
 
   std::unique_ptr<WebviewPlatform> platform_;
-  std::unique_ptr<WebviewHost> webview_host_;
+  // Shared only so that a pending creation can tell whether it still exists.
+  std::shared_ptr<WebviewHost> webview_host_;
   EnvironmentOptions environment_options_{};
   std::unordered_map<int64_t, std::unique_ptr<WebviewBridge>> instances_;
   // Creations whose async completion is still outstanding. The environment
@@ -238,6 +239,7 @@ void WebviewWindowsPlugin::HandleMethodCall(
     if (texture_id.has_value()) {
       const auto it = instances_.find(*texture_id);
       if (it != instances_.end()) {
+        it->second->StopHandlingMethodCalls();
         instances_.erase(it);
         // Reference-counted environment lifecycle: when the last webview is
         // gone (and no creation is in flight, since its completion handler
