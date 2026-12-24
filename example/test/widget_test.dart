@@ -9,14 +9,15 @@ void main() {
     tester,
   ) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('io.jns.webview.win'), (
-          call,
-        ) async {
-          throw PlatformException(
-            code: 'environment_creation_failed',
-            message: 'WebView2 runtime is not installed',
-          );
-        });
+        .setMockMethodCallHandler(
+          const MethodChannel('webview_flutter_windows'),
+          (call) async {
+            throw PlatformException(
+              code: 'environment_creation_failed',
+              message: 'WebView2 runtime is not installed',
+            );
+          },
+        );
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();

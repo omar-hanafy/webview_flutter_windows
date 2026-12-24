@@ -159,7 +159,7 @@ PointerButton _getButton(int value) {
   }
 }
 
-const String _pluginChannelPrefix = 'io.jns.webview.win';
+const String _pluginChannelPrefix = 'webview_flutter_windows';
 const MethodChannel _pluginChannel = MethodChannel(_pluginChannelPrefix);
 
 /// The state of a [WebviewController], exposed through

@@ -11,6 +11,10 @@
 #include "texture_bridge.h"
 #include "webview.h"
 
+// The plugin's channel. Every webview adds "/<texture id>" and
+// "/<texture id>/events". The name must match lib/src/webview.dart.
+constexpr char kChannelName[] = "webview_flutter_windows";
+
 class WebviewBridge {
  public:
   WebviewBridge(flutter::BinaryMessenger* messenger,

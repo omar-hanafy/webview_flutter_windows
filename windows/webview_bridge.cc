@@ -215,7 +215,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
   //});
 
   const auto method_channel_name =
-      std::format("io.jns.webview.win/{}", texture_id_);
+      std::format("{}/{}", kChannelName, texture_id_);
   method_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           messenger, method_channel_name,
@@ -225,7 +225,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
   });
 
   const auto event_channel_name =
-      std::format("io.jns.webview.win/{}/events", texture_id_);
+      std::format("{}/{}/events", kChannelName, texture_id_);
   event_channel_ =
       std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
           messenger, event_channel_name,

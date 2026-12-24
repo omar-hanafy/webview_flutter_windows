@@ -1,4 +1,4 @@
-#include "include/webview_flutter_windows/webview_windows_plugin.h"
+#include "include/webview_flutter_windows/webview_flutter_windows_plugin.h"
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
@@ -50,13 +50,13 @@ std::optional<T> GetOptionalValue(const flutter::EncodableMap& map,
   return std::nullopt;
 }
 
-class WebviewWindowsPlugin : public flutter::Plugin {
+class WebviewFlutterWindowsPlugin : public flutter::Plugin {
  public:
   static void RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar);
 
-  WebviewWindowsPlugin(flutter::PluginRegistrarWindows* registrar);
+  WebviewFlutterWindowsPlugin(flutter::PluginRegistrarWindows* registrar);
 
-  virtual ~WebviewWindowsPlugin();
+  virtual ~WebviewFlutterWindowsPlugin();
 
  private:
   // The options initializeEnvironment was last called with. They outlive the
@@ -99,14 +99,14 @@ class WebviewWindowsPlugin : public flutter::Plugin {
 };
 
 // static
-void WebviewWindowsPlugin::RegisterWithRegistrar(
+void WebviewFlutterWindowsPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows* registrar) {
   auto channel =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          registrar->messenger(), "io.jns.webview.win",
+          registrar->messenger(), kChannelName,
           &flutter::StandardMethodCodec::GetInstance());
 
-  auto plugin = std::make_unique<WebviewWindowsPlugin>(registrar);
+  auto plugin = std::make_unique<WebviewFlutterWindowsPlugin>(registrar);
 
   channel->SetMethodCallHandler(
       [plugin_pointer = plugin.get()](const auto& call, auto result) {
@@ -116,7 +116,7 @@ void WebviewWindowsPlugin::RegisterWithRegistrar(
   registrar->AddPlugin(std::move(plugin));
 }
 
-WebviewWindowsPlugin::WebviewWindowsPlugin(
+WebviewFlutterWindowsPlugin::WebviewFlutterWindowsPlugin(
     flutter::PluginRegistrarWindows* registrar)
     : registrar_(registrar),
       textures_(registrar->texture_registrar()),
@@ -137,14 +137,14 @@ WebviewWindowsPlugin::WebviewWindowsPlugin(
       });
 }
 
-WebviewWindowsPlugin::~WebviewWindowsPlugin() {
+WebviewFlutterWindowsPlugin::~WebviewFlutterWindowsPlugin() {
   if (window_proc_id_ != -1) {
     registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_id_);
   }
   instances_.clear();
 }
 
-void WebviewWindowsPlugin::HandleMethodCall(
+void WebviewFlutterWindowsPlugin::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& method_call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (method_call.method_name().compare(kMethodInitializeEnvironment) == 0) {
@@ -258,7 +258,7 @@ void WebviewWindowsPlugin::HandleMethodCall(
   }
 }
 
-void WebviewWindowsPlugin::CreateWebviewInstance(
+void WebviewFlutterWindowsPlugin::CreateWebviewInstance(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (!InitPlatform()) {
     return result->Error(kErrorUnsupportedPlatform,
@@ -328,14 +328,14 @@ void WebviewWindowsPlugin::CreateWebviewInstance(
       });
 }
 
-bool WebviewWindowsPlugin::InitPlatform() {
+bool WebviewFlutterWindowsPlugin::InitPlatform() {
   if (!platform_) {
     platform_ = std::make_unique<WebviewPlatform>();
   }
   return platform_->IsSupported();
 }
 
-HWND WebviewWindowsPlugin::GetFlutterViewHwnd() {
+HWND WebviewFlutterWindowsPlugin::GetFlutterViewHwnd() {
   if (!registrar_) {
     return nullptr;
   }
@@ -348,9 +348,9 @@ HWND WebviewWindowsPlugin::GetFlutterViewHwnd() {
 
 }  // namespace
 
-void WebviewWindowsPluginRegisterWithRegistrar(
+void WebviewFlutterWindowsPluginRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar) {
-  WebviewWindowsPlugin::RegisterWithRegistrar(
+  WebviewFlutterWindowsPlugin::RegisterWithRegistrar(
       flutter::PluginRegistrarManager::GetInstance()
           ->GetRegistrar<flutter::PluginRegistrarWindows>(registrar));
 }

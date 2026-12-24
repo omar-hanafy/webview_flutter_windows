@@ -66,3 +66,6 @@ target_link_libraries(webview_windows_unittests PRIVATE GTest::gtest_main)
 include(GoogleTest)
 enable_testing()
 gtest_discover_tests(webview_windows_unittests DISCOVERY_TIMEOUT 60)
+
+# Which plugin a registrant reaches next to webview_windows.
+add_subdirectory(registration)

@@ -30,4 +30,4 @@ flutter:
   plugin:
     platforms:
       windows:
-        pluginClass: WebviewWindowsPlugin
+        pluginClass: WebviewFlutterWindowsPlugin
