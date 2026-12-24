@@ -1,8 +1,50 @@
 #include "flutter_window.h"
 
+#include <flutter/flutter_engine.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+#include <webview_flutter_windows/webview_windows_plugin.h>
+
+#include <memory>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+// Opens and closes a second engine that loads the plugin, as a multi-window
+// app does when one of its windows closes.
+bool OpenAndCloseSecondEngine(const flutter::DartProject& project) {
+  flutter::FlutterEngine engine(project);
+  if (!engine.Run()) {
+    return false;
+  }
+  WebviewWindowsPluginRegisterWithRegistrar(
+      engine.GetRegistrarForPlugin("WebviewWindowsPlugin"));
+  return true;
+}
+
+// Lets integration_test/controller_lifecycle_test.dart do that while the app
+// is running.
+void RegisterTestChannel(flutter::FlutterEngine* engine,
+                         const flutter::DartProject& project) {
+  flutter::MethodChannel<> channel(
+      engine->messenger(), "webview_flutter_windows_example/test",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel.SetMethodCallHandler(
+      [project](const flutter::MethodCall<>& call,
+                std::unique_ptr<flutter::MethodResult<>> result) {
+        if (call.method_name() != "openAndCloseSecondEngine") {
+          result->NotImplemented();
+        } else if (OpenAndCloseSecondEngine(project)) {
+          result->Success();
+        } else {
+          result->Error("engine_failed", "The second engine did not start.");
+        }
+      });
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +67,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  RegisterTestChannel(flutter_controller_->engine(), project_);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
