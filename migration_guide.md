@@ -234,9 +234,9 @@ returns focus to Flutter instead of cycling inside the page.
 
 These only matter for building, not for your Dart code:
 
-* Building requires Visual Studio 2022 with the *Desktop development with
-  C++* workload and CMake 3.20+ (current Visual Studio installations bundle
-  a newer CMake).
+* Building requires Visual Studio 2022 17.3 or newer with the *Desktop
+  development with C++* workload and CMake 3.20+ (current Visual Studio
+  installations bundle a newer CMake).
 * The plugin itself is compiled as C++23, but it no longer forces a C++
   language level onto your app. In 0.4.x the plugin propagated `cxx_std_20`
   to consuming targets; if your own native code in `windows/runner` happened

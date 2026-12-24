@@ -24,7 +24,7 @@ memory.
 | Member | Signature | Notes |
 | --- | --- | --- |
 | constructor | `WebviewController()` | Uninitialized; extends `ValueNotifier<WebviewValue>`. |
-| `initialize` | `Future<void> initialize()` | Re-entrant; joins in-flight attempt; retry allowed after failure; `StateError` after dispose. Failure completes the future with the error (often `PlatformException`). |
+| `initialize` | `Future<void> initialize()` | Re-entrant; joins in-flight attempt; retry allowed after failure; `StateError` after dispose. Failure completes the future with the error (often `PlatformException`, whose `details` name the failed `step` and the `hresult` since `1.4.0`). |
 | `ready` | `Future<void> get ready` | Completes on init success or on dispose-before-init; never hangs. Check `value.isInitialized` afterwards. |
 | `value` | `WebviewValue` | `value.isInitialized` gates everything. |
 | `dispose` | `Future<void> dispose()` | Idempotent, safe in every state, closes all streams (`done`). After dispose, methods are silent no-ops (returning `null`/empty where applicable). |
@@ -77,11 +77,11 @@ Calling any instance method before `initialize()` completes throws
 | `setZoomControlEnabled` | `Future<void> setZoomControlEnabled(bool enabled)` | Enabled by default. Controls Ctrl-based user zoom only. Disabling does not reset the current zoom factor or block `setZoomFactor()`; touchscreen pinch zoom is separate. May apply from the next top-level navigation. Package `>=1.3.0`. |
 | `setPopupWindowPolicy` | `Future<void> setPopupWindowPolicy(WebviewPopupWindowPolicy policy)` | |
 | `setDefaultContextMenusEnabled` | `Future<void> setDefaultContextMenusEnabled(bool enabled)` | Menus are disabled by default by this package. Applies from the next top-level navigation. Package `>=1.1.0`. |
-| `suspend` / `resume` | `Future<void>` | Reduce resource usage while hidden. |
+| `suspend` / `resume` | `Future<void>` | Reduce resource usage while hidden. `resume` throws `method_failed` if the page cannot be shown (`>=1.4.0`). |
 | `setDevToolsEnabled` | `Future<void> setDevToolsEnabled(bool enabled)` | Enabled by default. Controls user keyboard shortcuts and the context-menu command only; `openDevTools()` remains available. This is not a security boundary. May apply from the next top-level navigation. Package `>=1.3.0`. |
 | `openDevTools` | `Future<void> openDevTools()` | Opens a separate window, including when user DevTools access is disabled. |
 | `setFpsLimit` | `Future<void> setFpsLimit([int? maxFps = 0])` | 0 or null removes the limit. |
-| `setSize` | `Future<void> setSize(Size size, {double scaleFactor = 1.0, Offset offset = Offset.zero})` | Headless only; `Webview` widgets call it automatically whenever their size, position or scale changes. `offset` (package `>=1.2.0`) is the surface's top-left corner relative to the window's client origin; custom `Texture` embeddings must pass it or WebView2 displaces dropdowns, autofill bubbles and context menus by exactly the inset. |
+| `setSize` | `Future<void> setSize(Size size, {double scaleFactor = 1.0, Offset offset = Offset.zero})` | Headless only; `Webview` widgets call it automatically whenever their size, position or scale changes. `offset` (package `>=1.2.0`) is the surface's top-left corner relative to the window's client origin; custom `Texture` embeddings must pass it or WebView2 displaces dropdowns, autofill bubbles and context menus by exactly the inset. Throws `method_failed` if the page cannot be shown (`>=1.4.0`); the `Webview` widget reports that to `FlutterError.onError`. |
 | `focus` | `Future<void> focus()` | Grab is reverted while a Flutter text input owns primary focus. |
 
 ## Streams (all broadcast; unheard events are dropped; `done` on dispose)
@@ -148,5 +148,8 @@ const Webview(
 
 `environment_creation_failed`, `webview_creation_failed`,
 `invalid_arguments`, `invalid_id`, `unsupported_platform`, plus
-method-specific failures such as script execution errors. See the
-`troubleshoot-webview-windows` skill for the symptom-keyed catalog.
+method-specific failures such as script execution errors. When a webview does
+not start or cannot be shown, `PlatformException.details` is
+`{'step': String, 'hresult': int?}` (`>=1.4.0`). See the
+`troubleshoot-webview-windows` skill for the symptom-keyed catalog and the
+list of steps.

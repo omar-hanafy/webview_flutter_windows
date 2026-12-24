@@ -31,7 +31,8 @@ and documentation changes can be prepared on any platform. Native development
 and the runnable example require:
 
 - Windows 10 or 11
-- Visual Studio 2022 with the Desktop development with C++ workload
+- Visual Studio 2022 17.3 or newer with the Desktop development with C++
+  workload
 - a Windows 10 or 11 SDK
 - the Microsoft Edge WebView2 Runtime
 
