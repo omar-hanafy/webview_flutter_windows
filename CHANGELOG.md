@@ -12,9 +12,8 @@
   ([#25](https://github.com/omar-hanafy/webview_flutter_windows/issues/25),
   [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
 * Fix a crash when a webview is created after the window that opened the first
-  webview was closed, after Windows removed the graphics device (a driver
-  update does that), or after another plugin shut down the dispatcher queue of
-  the UI thread
+  webview was closed, after Windows removed the graphics device, or after
+  another plugin shut down the dispatcher queue of the UI thread
   ([#25](https://github.com/omar-hanafy/webview_flutter_windows/issues/25),
   [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
 * Webviews no longer need a graphics driver with video support, and on a
@@ -27,7 +26,9 @@
   `resume()` throw a `PlatformException` with the code `method_failed`, and the
   `Webview` widget reports it to `FlutterError.onError`. If a page is changing
   at the moment Windows removes the device, an error inside Windows can still
-  end the app
+  end the app. After an update or a crash of the graphics driver, Flutter's own
+  window usually stays blank as well, and only a restart of the app helps
+  ([flutter/flutter#198615](https://github.com/flutter/flutter/issues/198615))
   ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
 * Fix nine system handles that every webview and every `resume()` left open
   ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).

@@ -479,6 +479,11 @@ These errors have a known cause:
   size or position changes the next time. Dispose their controllers and create
   new ones. If a page is changing when the device is removed, an error inside
   Windows can end the app.
+- **The whole window stays blank or frozen after the graphics driver was updated
+  or crashed.** Flutter loses its own graphics device then and doesn't recover
+  yet, with or without a webview
+  ([flutter/flutter#198615](https://github.com/flutter/flutter/issues/198615)).
+  Restart the app.
 - **The build fails next to `flutter_inappwebview_windows` 0.6.0.** Use Visual
   Studio 2022 for its legacy C++ coroutine headers.
 - **The build cannot download NuGet**: install
