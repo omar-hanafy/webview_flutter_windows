@@ -120,9 +120,7 @@ StartResult<void> Webview::Initialize(bool offscreen_only) {
   EnableSecurityUpdates();
   RegisterEventHandlers();
 
-  const auto surface = CreateSurface(offscreen_only);
-  is_valid_ = surface.has_value();
-  return surface;
+  return CreateSurface(offscreen_only);
 }
 
 Webview::~Webview() {
@@ -222,10 +220,6 @@ void Webview::EnableSecurityUpdates() {
 }
 
 void Webview::RegisterEventHandlers() {
-  if (!webview_) {
-    return;
-  }
-
   webview_->add_ContentLoading(
       Callback<ICoreWebView2ContentLoadingEventHandler>(
           [this](ICoreWebView2* sender, IUnknown* args) -> HRESULT {
@@ -495,8 +489,7 @@ void Webview::RegisterEventHandlers() {
 }
 
 void Webview::SetSurfaceSize(const util::SurfaceGeometry& geometry) {
-  if (!IsValid() || !surface_ || geometry.width == 0 ||
-      geometry.height == 0) {
+  if (geometry.width == 0 || geometry.height == 0) {
     return;
   }
 
@@ -531,9 +524,6 @@ void Webview::SetSurfaceSize(const util::SurfaceGeometry& geometry) {
 }
 
 void Webview::NotifyParentWindowMoved() {
-  if (!IsValid()) {
-    return;
-  }
   webview_controller_->NotifyParentWindowPositionChanged();
 }
 
@@ -545,17 +535,13 @@ bool Webview::SetDevToolsEnabled(bool enabled) {
 }
 
 bool Webview::OpenDevTools() {
-  if (!IsValid()) {
-    return false;
-  }
   return SUCCEEDED(webview_->OpenDevToolsWindow());
 }
 
 void Webview::GetCookies(const std::string& uri, GetCookiesCallback callback) {
   wil::com_ptr<ICoreWebView2CookieManager> cookie_manager;
-  auto webview2 = webview_ ? webview_.try_query<ICoreWebView2_2>() : nullptr;
-  if (!IsValid() || !webview2 ||
-      FAILED(webview2->get_CookieManager(cookie_manager.put())) ||
+  auto webview2 = webview_.try_query<ICoreWebView2_2>();
+  if (!webview2 || FAILED(webview2->get_CookieManager(cookie_manager.put())) ||
       !cookie_manager) {
     return callback(false, {});
   }
@@ -628,9 +614,8 @@ void Webview::GetCookies(const std::string& uri, GetCookiesCallback callback) {
 
 bool Webview::SetCookie(const WebviewCookie& cookie) {
   wil::com_ptr<ICoreWebView2CookieManager> cookie_manager;
-  auto webview2 = webview_ ? webview_.try_query<ICoreWebView2_2>() : nullptr;
-  if (!IsValid() || !webview2 ||
-      FAILED(webview2->get_CookieManager(cookie_manager.put())) ||
+  auto webview2 = webview_.try_query<ICoreWebView2_2>();
+  if (!webview2 || FAILED(webview2->get_CookieManager(cookie_manager.put())) ||
       !cookie_manager) {
     return false;
   }
@@ -660,9 +645,8 @@ bool Webview::SetCookie(const WebviewCookie& cookie) {
 
 bool Webview::DeleteCookies(const std::string& name, const std::string& uri) {
   wil::com_ptr<ICoreWebView2CookieManager> cookie_manager;
-  auto webview2 = webview_ ? webview_.try_query<ICoreWebView2_2>() : nullptr;
-  if (!IsValid() || !webview2 ||
-      FAILED(webview2->get_CookieManager(cookie_manager.put())) ||
+  auto webview2 = webview_.try_query<ICoreWebView2_2>();
+  if (!webview2 || FAILED(webview2->get_CookieManager(cookie_manager.put())) ||
       !cookie_manager) {
     return false;
   }
@@ -674,25 +658,16 @@ bool Webview::DeleteCookies(const std::string& name, const std::string& uri) {
 }
 
 bool Webview::ClearCookies() {
-  if (!IsValid()) {
-    return false;
-  }
   return webview_->CallDevToolsProtocolMethod(L"Network.clearBrowserCookies",
                                               L"{}", nullptr) == S_OK;
 }
 
 bool Webview::ClearCache() {
-  if (!IsValid()) {
-    return false;
-  }
   return webview_->CallDevToolsProtocolMethod(L"Network.clearBrowserCache",
                                               L"{}", nullptr) == S_OK;
 }
 
 bool Webview::SetCacheDisabled(bool disabled) {
-  if (!IsValid()) {
-    return false;
-  }
   std::string json = std::format("{{\"disableCache\":{}}}", disabled);
   return webview_->CallDevToolsProtocolMethod(L"Network.setCacheDisabled",
                                               util::Utf16FromUtf8(json).c_str(),
@@ -720,10 +695,6 @@ bool Webview::SetUserAgent(const std::string& user_agent) {
 }
 
 bool Webview::SetBackgroundColor(int32_t color) {
-  if (!IsValid()) {
-    return false;
-  }
-
   COREWEBVIEW2_COLOR webview_color;
   ConvertColor(webview_color, color);
 
@@ -744,17 +715,10 @@ bool Webview::SetZoomControlEnabled(bool enabled) {
 }
 
 bool Webview::SetZoomFactor(double factor) {
-  if (!IsValid()) {
-    return false;
-  }
   return webview_controller_->put_ZoomFactor(factor) == S_OK;
 }
 
 void Webview::SetCursorPos(double x, double y) {
-  if (!IsValid()) {
-    return;
-  }
-
   POINT point;
   point.x = static_cast<LONG>(x * surface_geometry_.scale_factor);
   point.y = static_cast<LONG>(y * surface_geometry_.scale_factor);
@@ -769,10 +733,6 @@ void Webview::SetCursorPos(double x, double y) {
 void Webview::SetPointerUpdate(int32_t pointer,
                                WebviewPointerEventKind eventKind, double x,
                                double y, double size, double pressure) {
-  if (!IsValid()) {
-    return;
-  }
-
   COREWEBVIEW2_POINTER_EVENT_KIND event =
       COREWEBVIEW2_POINTER_EVENT_KIND_UPDATE;
   UINT32 pointerFlags = POINTER_FLAG_NONE;
@@ -833,10 +793,6 @@ void Webview::SetPointerUpdate(int32_t pointer,
 }
 
 void Webview::SetPointerButtonState(WebviewPointerButton button, bool is_down) {
-  if (!IsValid()) {
-    return;
-  }
-
   COREWEBVIEW2_MOUSE_EVENT_KIND kind;
   switch (button) {
     case WebviewPointerButton::Primary:
@@ -890,10 +846,6 @@ void Webview::SendScroll(double delta, bool horizontal) {
 }
 
 void Webview::SetScrollDelta(double delta_x, double delta_y) {
-  if (!IsValid()) {
-    return;
-  }
-
   if (delta_x != 0.0) {
     SendScroll(delta_x, true);
   }
@@ -903,62 +855,44 @@ void Webview::SetScrollDelta(double delta_x, double delta_y) {
 }
 
 void Webview::LoadUrl(const std::string& url) {
-  if (IsValid()) {
-    webview_->Navigate(util::Utf16FromUtf8(url).c_str());
-  }
+  webview_->Navigate(util::Utf16FromUtf8(url).c_str());
 }
 
 void Webview::LoadStringContent(const std::string& content) {
-  if (IsValid()) {
-    webview_->NavigateToString(util::Utf16FromUtf8(content).c_str());
-  }
+  webview_->NavigateToString(util::Utf16FromUtf8(content).c_str());
 }
 
 bool Webview::Stop() {
-  if (!IsValid()) {
-    return false;
-  }
   return SUCCEEDED(webview_->CallDevToolsProtocolMethod(L"Page.stopLoading",
                                                         L"{}", nullptr));
 }
 
 bool Webview::Reload() {
-  if (!IsValid()) {
-    return false;
-  }
   return SUCCEEDED(webview_->Reload());
 }
 
 bool Webview::GoBack() {
-  if (!IsValid()) {
-    return false;
-  }
   return SUCCEEDED(webview_->GoBack());
 }
 
 bool Webview::GoForward() {
-  if (!IsValid()) {
-    return false;
-  }
   return SUCCEEDED(webview_->GoForward());
 }
 
 void Webview::AddScriptToExecuteOnDocumentCreated(
     const std::string& script,
     AddScriptToExecuteOnDocumentCreatedCallback callback) {
-  if (IsValid()) {
-    if (SUCCEEDED(webview_->AddScriptToExecuteOnDocumentCreated(
-            util::Utf16FromUtf8(script).c_str(),
-            Callback<
-                ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
-                [callback](HRESULT result, LPCWSTR wsid) -> HRESULT {
-                  std::string sid = util::Utf8FromUtf16(wsid);
-                  callback(SUCCEEDED(result), sid);
-                  return S_OK;
-                })
-                .Get()))) {
-      return;
-    }
+  if (SUCCEEDED(webview_->AddScriptToExecuteOnDocumentCreated(
+          util::Utf16FromUtf8(script).c_str(),
+          Callback<
+              ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+              [callback](HRESULT result, LPCWSTR wsid) -> HRESULT {
+                std::string sid = util::Utf8FromUtf16(wsid);
+                callback(SUCCEEDED(result), sid);
+                return S_OK;
+              })
+              .Get()))) {
+    return;
   }
 
   callback(false, std::string());
@@ -966,44 +900,33 @@ void Webview::AddScriptToExecuteOnDocumentCreated(
 
 void Webview::RemoveScriptToExecuteOnDocumentCreated(
     const std::string& script_id) {
-  if (IsValid()) {
-    webview_->RemoveScriptToExecuteOnDocumentCreated(
-        util::Utf16FromUtf8(script_id).c_str());
-  }
+  webview_->RemoveScriptToExecuteOnDocumentCreated(
+      util::Utf16FromUtf8(script_id).c_str());
 }
 
 void Webview::ExecuteScript(const std::string& script,
                             ScriptExecutedCallback callback) {
-  if (IsValid()) {
-    if (SUCCEEDED(webview_->ExecuteScript(
-            util::Utf16FromUtf8(script).c_str(),
-            Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-                [callback](HRESULT result, LPCWSTR json_result_object) {
-                  callback(SUCCEEDED(result),
-                           util::Utf8FromUtf16(json_result_object));
-                  return S_OK;
-                })
-                .Get()))) {
-      return;
-    }
+  if (SUCCEEDED(webview_->ExecuteScript(
+          util::Utf16FromUtf8(script).c_str(),
+          Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+              [callback](HRESULT result, LPCWSTR json_result_object) {
+                callback(SUCCEEDED(result),
+                         util::Utf8FromUtf16(json_result_object));
+                return S_OK;
+              })
+              .Get()))) {
+    return;
   }
 
   callback(false, std::string());
 }
 
 bool Webview::PostWebMessage(const std::string& json) {
-  if (!IsValid()) {
-    return false;
-  }
   return webview_->PostWebMessageAsJson(util::Utf16FromUtf8(json).c_str()) ==
          S_OK;
 }
 
 bool Webview::Suspend() {
-  if (!IsValid()) {
-    return false;
-  }
-
   auto webview = webview_.try_query<ICoreWebView2_3>();
   if (!webview) {
     return false;
@@ -1019,10 +942,6 @@ bool Webview::Suspend() {
 }
 
 bool Webview::Resume() {
-  if (!IsValid()) {
-    return false;
-  }
-
   auto webview = webview_.try_query<ICoreWebView2_3>();
   if (!webview) {
     return false;
@@ -1032,9 +951,6 @@ bool Webview::Resume() {
 }
 
 bool Webview::MoveFocus() {
-  if (!IsValid()) {
-    return false;
-  }
   return webview_controller_->MoveFocus(
              COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) == S_OK;
 }
@@ -1042,10 +958,6 @@ bool Webview::MoveFocus() {
 bool Webview::SetVirtualHostNameMapping(
     const std::string& hostName, const std::string& path,
     WebviewHostResourceAccessKind accessKind) {
-  if (!IsValid()) {
-    return false;
-  }
-
   auto webview = webview_.try_query<ICoreWebView2_3>();
   if (!webview) {
     return false;
@@ -1071,10 +983,6 @@ bool Webview::SetVirtualHostNameMapping(
 }
 
 bool Webview::ClearVirtualHostNameMapping(const std::string& hostName) {
-  if (!IsValid()) {
-    return false;
-  }
-
   auto webview = webview_.try_query<ICoreWebView2_3>();
   if (!webview) {
     return false;

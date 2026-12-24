@@ -174,8 +174,6 @@ class Webview {
     return surface_.get();
   }
 
-  bool IsValid() { return is_valid_; }
-
   // Applies |geometry| (see util/surface_geometry.h): the composition surface
   // and rasterization scale follow its extent, the Bounds origin follows its
   // offset. A call that changes neither is a no-op, and a change of offset
@@ -292,7 +290,6 @@ class Webview {
   HWND hwnd_;
   HWND flutter_view_hwnd_;
   bool owns_window_;
-  bool is_valid_ = false;
   // The geometry last applied by SetSurfaceSize and the bounds derived from
   // it. Pointer coordinates are scaled by surface_geometry_.scale_factor.
   util::SurfaceGeometry surface_geometry_;
