@@ -25,8 +25,7 @@ bool g_software_works = false;
 ComPtr<ID3D12Device5> g_removable_device;
 
 // The dispatcher queue that another plugin could have created, and its
-// shutdown. Windows Server 2022 crashes if nobody keeps the action until the
-// queue is gone.
+// shutdown.
 ComPtr<ABI::Windows::System::IDispatcherQueueController> g_queue_controller;
 ComPtr<ABI::Windows::Foundation::IAsyncAction> g_queue_shutdown;
 
@@ -168,19 +167,22 @@ HRESULT CreateDispatcherQueue() {
 }
 
 HRESULT ShutDownDispatcherQueue() {
-  const HRESULT hr = g_queue_controller->ShutdownQueueAsync(&g_queue_shutdown);
-  g_queue_controller = nullptr;
-  return hr;
+  return g_queue_controller->ShutdownQueueAsync(&g_queue_shutdown);
 }
 
-// Asks the shutdown itself. On Windows Server 2022 the thread still has the
-// queue afterwards, as long as the plugin holds a reference to it.
+// Lets go of the queue once its shutdown is complete. Windows Server 2022 ends
+// the app if the owner does that earlier. There the thread can also have the
+// queue for longer than that, so this asks the shutdown and not the thread.
 bool DispatcherQueueIsShutDown() {
   ComPtr<IAsyncInfo> info;
   AsyncStatus status = AsyncStatus::Started;
-  return SUCCEEDED(g_queue_shutdown.As(&info)) &&
-         SUCCEEDED(info->get_Status(&status)) &&
-         status == AsyncStatus::Completed;
+  if (FAILED(g_queue_shutdown.As(&info)) || FAILED(info->get_Status(&status)) ||
+      status != AsyncStatus::Completed) {
+    return false;
+  }
+  g_queue_shutdown = nullptr;
+  g_queue_controller = nullptr;
+  return true;
 }
 
 }  // namespace
