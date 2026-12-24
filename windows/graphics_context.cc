@@ -12,6 +12,7 @@ StartResult<std::unique_ptr<GraphicsContext>> GraphicsContext::Create(
     return StartFailure(start_step::kDirect3D11, "D3D11CreateDevice", hr);
   }
   context->device_->GetImmediateContext(context->device_context_.put());
+  context->WatchDevice();
 
   if (const HRESULT hr = util::CreateDirect3D11DeviceFromDXGIDevice(
           context->device_.try_as<IDXGIDevice>().get(),
@@ -21,6 +22,30 @@ StartResult<std::unique_ptr<GraphicsContext>> GraphicsContext::Create(
                         "CreateDirect3D11DeviceFromDXGIDevice", hr);
   }
   return context;
+}
+
+GraphicsContext::~GraphicsContext() {
+  // Others can keep the device for longer than the event exists.
+  if (watched_device_) {
+    watched_device_->UnregisterDeviceRemoved(device_removed_cookie_);
+  }
+}
+
+void GraphicsContext::WatchDevice() {
+  device_removed_.attach(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+  auto device = device_.try_as<ID3D11Device4>();
+  if (device && device_removed_ &&
+      SUCCEEDED(device->RegisterDeviceRemovedEvent(device_removed_.get(),
+                                                   &device_removed_cookie_))) {
+    watched_device_ = std::move(device);
+  }
+}
+
+bool GraphicsContext::IsDeviceRemoved() const {
+  // The device itself doesn't know until a call has reached its driver.
+  return (device_removed_ &&
+          WaitForSingleObject(device_removed_.get(), 0) == WAIT_OBJECT_0) ||
+         FAILED(device_->GetDeviceRemovedReason());
 }
 
 StartResult<winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>>
