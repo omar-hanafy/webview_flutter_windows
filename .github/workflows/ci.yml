@@ -331,6 +331,12 @@ jobs:
         timeout-minutes: 10
         working-directory: example
         run: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/multi_window_test.dart -d windows
+      # The last one, because it resets the graphics of the whole computer.
+      - name: Restart the graphics driver while a webview is open
+        if: ${{ !matrix.peer }}
+        timeout-minutes: 10
+        working-directory: example
+        run: flutter test integration_test/driver_restart_test.dart -d windows --dart-define=RESTART_GRAPHICS_DRIVER=true --reporter expanded
 
   build_windows:
     name: Build Windows example
