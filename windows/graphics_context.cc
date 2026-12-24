@@ -12,7 +12,6 @@ StartResult<std::unique_ptr<GraphicsContext>> GraphicsContext::Create(
     return StartFailure(start_step::kDirect3D11, "D3D11CreateDevice", hr);
   }
   context->device_->GetImmediateContext(context->device_context_.put());
-  context->WatchDevice();
 
   if (const HRESULT hr = util::CreateDirect3D11DeviceFromDXGIDevice(
           context->device_.try_as<IDXGIDevice>().get(),
@@ -24,28 +23,16 @@ StartResult<std::unique_ptr<GraphicsContext>> GraphicsContext::Create(
   return context;
 }
 
-GraphicsContext::~GraphicsContext() {
-  // Others can keep the device for longer than the event exists.
-  if (watched_device_) {
-    watched_device_->UnregisterDeviceRemoved(device_removed_cookie_);
-  }
-}
-
-void GraphicsContext::WatchDevice() {
-  device_removed_.attach(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-  auto device = device_.try_as<ID3D11Device4>();
-  if (device && device_removed_ &&
-      SUCCEEDED(device->RegisterDeviceRemovedEvent(device_removed_.get(),
-                                                   &device_removed_cookie_))) {
-    watched_device_ = std::move(device);
-  }
-}
-
 bool GraphicsContext::IsDeviceRemoved() const {
-  // The device itself doesn't know until a call has reached its driver.
-  return (device_removed_ &&
-          WaitForSingleObject(device_removed_.get(), 0) == WAIT_OBJECT_0) ||
-         FAILED(device_->GetDeviceRemovedReason());
+  // The device doesn't know until a call has reached its driver. Creating a
+  // texture that can be shared always does.
+  const CD3D11_TEXTURE2D_DESC desc(
+      DXGI_FORMAT_B8G8R8A8_UNORM, 1, 1, 1, 1,
+      D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+      D3D11_USAGE_DEFAULT, 0, 1, 0, D3D11_RESOURCE_MISC_SHARED);
+  winrt::com_ptr<ID3D11Texture2D> texture;
+  device_->CreateTexture2D(&desc, nullptr, texture.put());
+  return FAILED(device_->GetDeviceRemovedReason());
 }
 
 StartResult<winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>>

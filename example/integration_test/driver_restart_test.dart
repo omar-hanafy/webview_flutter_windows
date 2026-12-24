@@ -32,17 +32,7 @@ void main() {
     await page.open();
     await _restartGraphicsDriver();
 
-    // Windows can say it a moment later.
-    Object? error;
-    await waitUntil(() async {
-      try {
-        await page.controller.setSize(_size);
-      } on PlatformException catch (e) {
-        error = e;
-      }
-      return error != null;
-    }, () => 'The open webview did not notice that its device is gone.');
-    expect(error, _deviceRemoved);
+    await expectLater(page.controller.setSize(_size), throwsA(_deviceRemoved));
     await expectLater(page.controller.resume(), throwsA(_deviceRemoved));
     // The widget reports it by itself if the restart changed its size.
     expect(tester.takeException(), anyOf(isNull, _deviceRemoved));
