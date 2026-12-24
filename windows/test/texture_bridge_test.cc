@@ -37,6 +37,12 @@ bool PumpUntil(const std::function<bool()>& done) {
   return true;
 }
 
+DWORD CountHandles() {
+  DWORD count = 0;
+  GetProcessHandleCount(GetCurrentProcess(), &count);
+  return count;
+}
+
 }  // namespace
 
 class TextureBridgeTest : public testing::Test {
@@ -101,4 +107,22 @@ TEST_F(TextureBridgeTest, SaysWhyItCannotStartAndStartsOnceItCan) {
   visual_->put_Size({64, 64});
   EXPECT_TRUE(PumpUntil([&] { return bridge_->Start().has_value(); }));
   EXPECT_TRUE(WaitForFrame());
+}
+
+TEST_F(TextureBridgeTest, LeavesNoHandlesBehind) {
+  const auto capture = [this] {
+    ASSERT_TRUE(bridge_->Start());
+    EXPECT_TRUE(WaitForFrame());
+    bridge_->Stop();
+  };
+  for (int i = 0; i < 5; ++i) {
+    capture();
+  }
+  const auto before = CountHandles();
+  constexpr DWORD kCaptures = 20;
+  for (DWORD i = 0; i < kCaptures; ++i) {
+    capture();
+  }
+  // Each of them used to leave nine.
+  EXPECT_LT(CountHandles(), before + kCaptures);
 }

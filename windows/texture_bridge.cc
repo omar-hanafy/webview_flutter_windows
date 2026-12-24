@@ -104,6 +104,8 @@ void TextureBridge::StopInternal() {
   }
   if (frame_pool_) {
     frame_pool_->remove_FrameArrived(on_frame_arrived_token_);
+    // Only releasing the pool would leave its handles behind.
+    frame_pool_.try_as<ABI::Windows::Foundation::IClosable>()->Close();
     frame_pool_ = nullptr;
   }
 }
