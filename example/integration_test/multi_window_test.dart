@@ -6,6 +6,7 @@
 //   flutter drive --driver=test_driver/integration_test.dart \
 //     --target=integration_test/multi_window_test.dart -d windows
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -52,6 +53,7 @@ void main() {
 }
 
 Future<void> _loadPageAfter(WidgetTester tester, String secondWindow) async {
+  await _finishDrawing(tester);
   // Completes once the second window and its engine are gone.
   await _runner.invokeMethod<void>('openSecondWindow', secondWindow);
 
@@ -61,6 +63,20 @@ Future<void> _loadPageAfter(WidgetTester tester, String secondWindow) async {
   expect(await _loadPage(controller), 'Loaded');
   await tester.pumpWidget(const SizedBox.shrink());
   await controller.dispose();
+}
+
+/// Returns once Flutter has drawn everything in this window, which then stays
+/// still until the next pump.
+///
+/// The tests need that before the other window opens or closes. In Flutter 3.50
+/// the app can crash when two windows use the graphics card at the same time,
+/// with or without a webview: https://github.com/flutter/flutter/issues/197347.
+Future<void> _finishDrawing(WidgetTester tester) async {
+  await tester.pump();
+  // The thread that draws the frames also makes this image, after all of them.
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder);
+  (await recorder.endRecording().toImage(1, 1)).dispose();
 }
 
 /// Loads a page and returns its title.
