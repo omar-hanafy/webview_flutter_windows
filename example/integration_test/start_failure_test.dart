@@ -60,6 +60,13 @@ void main() {
   });
 
   testWidgets('paints without a hardware device', (tester) async {
+    if ((await _runner.invokeMethod<bool>('hasGraphicsCard'))!) {
+      markTestSkipped(
+        'Flutter draws on the graphics card of this computer, which cannot '
+        'show what a software device paints.',
+      );
+      return;
+    }
     await _runner.invokeMethod<void>('failHardwareDirect3D', _unsupported);
     await _expectStarts(tester);
   });
@@ -154,6 +161,7 @@ void main() {
       final first = WebviewController();
       final firstStarts = first.initialize();
       await _runner.invokeMethod<void>('removeDevice');
+      expect(first.value.isInitialized, isFalse);
 
       await _expectStarts(tester);
       await firstStarts;

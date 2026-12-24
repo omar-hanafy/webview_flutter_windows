@@ -77,7 +77,13 @@ class WebviewPage {
 /// after every start that fails.
 Future<void> letPluginStartOver() => expectLater(
   WebviewController.initializeEnvironment(browserExePath: r'C:\missing'),
-  throwsA(isA<PlatformException>()),
+  throwsA(
+    isA<PlatformException>().having(
+      (e) => e.code,
+      'code',
+      'environment_creation_failed',
+    ),
+  ),
 );
 
 /// Whether the thread of the windows has a dispatcher queue. Webviews need one,

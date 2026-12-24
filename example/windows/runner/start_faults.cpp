@@ -130,6 +130,18 @@ HRESULT RepairDirect3D() {
   return S_OK;
 }
 
+// Whether Flutter draws on a graphics card. Without one, the first adapter is
+// the Microsoft Basic Render Driver, which Windows documents by these numbers.
+bool HasGraphicsCard() {
+  ComPtr<IDXGIFactory1> factory;
+  ComPtr<IDXGIAdapter> adapter;
+  DXGI_ADAPTER_DESC desc = {};
+  return SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) &&
+         SUCCEEDED(factory->EnumAdapters(0, &adapter)) &&
+         SUCCEEDED(adapter->GetDesc(&desc)) &&
+         !(desc.VendorId == 0x1414 && desc.DeviceId == 0x8C);
+}
+
 bool HasDispatcherQueue() {
   ComPtr<ABI::Windows::System::IDispatcherQueueStatics> statics;
   ComPtr<ABI::Windows::System::IDispatcherQueue> queue;
@@ -161,6 +173,10 @@ bool HandleStartFault(const flutter::MethodCall<>& call,
   const std::string& name = call.method_name();
   if (name == "hasDispatcherQueue") {
     result.Success(flutter::EncodableValue(HasDispatcherQueue()));
+    return true;
+  }
+  if (name == "hasGraphicsCard") {
+    result.Success(flutter::EncodableValue(HasGraphicsCard()));
     return true;
   }
 
