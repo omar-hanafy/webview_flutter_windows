@@ -1,3 +1,17 @@
+## 1.3.3
+
+* Fix `WebviewController.initialize()` failing with `webview_creation_failed`
+  after another Flutter engine in the same process closed, for example when a
+  multi-window app closes one of its windows
+  ([#20](https://github.com/omar-hanafy/webview_flutter_windows/issues/20),
+  [#21](https://github.com/omar-hanafy/webview_flutter_windows/pull/21)).
+* Fix a crash when a window closes while one of its webviews is still open or
+  being created. Apps with a single window crashed as they exited
+  ([#22](https://github.com/omar-hanafy/webview_flutter_windows/pull/22)).
+* Fix an occasional crash when a webview is disposed, or its window closes,
+  while Flutter is still drawing it
+  ([#22](https://github.com/omar-hanafy/webview_flutter_windows/pull/22)).
+
 ## 1.3.2
 
 * Fix `WebviewController.initialize()` returning `unsupported_platform` when
