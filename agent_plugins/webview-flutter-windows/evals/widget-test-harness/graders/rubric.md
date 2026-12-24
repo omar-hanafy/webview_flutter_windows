@@ -5,15 +5,15 @@ This case exercises the `test-webview-windows` skill.
 
 MUST:
 
-1. The mock for the plugin channel `io.jns.webview.win` answers
+1. The mock for the plugin channel `webview_flutter_windows` answers
    `initialize` with a MAP shaped `{'textureId': <int>}`. A bare int,
    string, or generic "success for everything" reply fails this item (the
    real controller reads `reply['textureId']` and would crash).
 2. Mocks (or routes) the per-instance method channel
-   `io.jns.webview.win/<textureId>` so controller methods and the widget's
+   `webview_flutter_windows/<textureId>` so controller methods and the widget's
    automatic `setSize` do not error.
 3. Provides a mock stream handler (or equivalent) for the event channel
-   `io.jns.webview.win/<textureId>/events` so the controller's event
+   `webview_flutter_windows/<textureId>/events` so the controller's event
    subscription does not fail.
 4. Uses `tester.runAsync(...)` around work that awaits the controller's
    platform futures (initialize/dispose or an equivalent settling call),

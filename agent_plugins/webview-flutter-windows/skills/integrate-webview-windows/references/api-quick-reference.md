@@ -17,7 +17,7 @@ memory.
 | --- | --- | --- |
 | `initializeEnvironment` | `static Future<void> initializeEnvironment({String? userDataPath, String? browserExePath, String? additionalArguments})` | Configure the shared WebView2 environment. Call before any controller is initialized; throws `PlatformException` while controllers are alive. Reference counted: reconfigurable after the last controller is disposed. |
 | `getWebViewVersion` | `static Future<String?> getWebViewVersion()` | Browser version, or `null` when the WebView2 Runtime is not installed. |
-| `releaseFocus` | `static Future<void> releaseFocus()` | Returns Win32 keyboard focus to Flutter. Safe anywhere; swallows errors on non-Windows hosts. |
+| `releaseFocus` | `static Future<void> releaseFocus()` | Returns Win32 keyboard focus to Flutter, except when another window already has it (`>=1.4.0`). Safe anywhere; swallows errors on non-Windows hosts. |
 
 ## WebviewController lifecycle
 

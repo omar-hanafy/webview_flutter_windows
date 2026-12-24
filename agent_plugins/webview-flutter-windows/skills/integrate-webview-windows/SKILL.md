@@ -36,9 +36,11 @@ substitute APIs from `webview_flutter` or the older `webview_windows`.
    management pattern; extend it, do not impose a new one.
 
 Add the dependency with `flutter pub add webview_flutter_windows` (or edit
-`pubspec.yaml` and run `flutter pub get`). Never depend on both
-`webview_windows` and `webview_flutter_windows`: they register the same
-native plugin class and method channel and conflict at runtime.
+`pubspec.yaml` and run `flutter pub get`). Don't add `webview_windows` next to
+it: this package replaces it. If another dependency brings `webview_windows`,
+both can stay in the app from `>=1.4.0` on; read "Together with
+webview_windows" in the `troubleshoot-webview-windows` skill. Before 1.4.0 the
+webviews of `webview_windows` stay blank in such an app.
 
 ## Canonical lifecycle
 

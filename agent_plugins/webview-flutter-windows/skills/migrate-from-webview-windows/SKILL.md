@@ -31,17 +31,23 @@ not apply this skill) and `flutter_inappwebview` (manual port, out of scope).
 4. Require a clean VCS state (or an explicit go-ahead) so the migration is
    revertible with `git checkout`/`git stash`. Rollback = revert these edits.
 
-## Step 1: Dependency swap (never keep both)
+## Step 1: Dependency swap
 
 ```yaml
 dependencies:
-  webview_flutter_windows: ^1.1.1   # replaces webview_windows
+  webview_flutter_windows: ^1.4.0   # replaces webview_windows
 ```
 
 Also raise the project floors if lower: `sdk: ^3.12.0`. Remove
-`webview_windows` entirely: both packages register the same native plugin
-class and method channel (`io.jns.webview.win`), so having both installed
-conflicts at runtime. Run `flutter pub get` and confirm it resolves.
+`webview_windows` from the project's own dependencies, then run
+`flutter pub get` and confirm it resolves.
+
+Check with `flutter pub deps` whether another dependency still brings
+`webview_windows`. It can stay: from 1.4.0 on both packages work in one app.
+Read "Together with webview_windows" in the `troubleshoot-webview-windows`
+skill for the two things to take care of, and tell the user about them. Older
+versions of this package share their native names with `webview_windows`, whose
+webviews then stay blank.
 
 ## Step 2: Imports
 
@@ -155,9 +161,9 @@ blocked networks install `nuget.exe` into `PATH`.
    decode as: undefined `WebErrorStatusX` -> apply Step 3 table; undefined
    `Webview`/`WebviewController` -> Step 2 import; version solve failure ->
    Step 1 floors.
-3. `flutter test` passes. Tests that mock the platform channels keep working
-   (channel names are unchanged); tests relying on buffered streams need the
-   Step 4 treatment.
+3. `flutter test` passes. Tests that mock the platform channels need the new
+   names: replace `io.jns.webview.win` with `webview_flutter_windows`. Tests
+   relying on buffered streams need the Step 4 treatment.
 4. On Windows: `flutter build windows`, run, and manually verify: click into
    the page and type; click a Flutter text field and type (focus returns);
    Tab past the page's last focusable element; right-click behavior matches

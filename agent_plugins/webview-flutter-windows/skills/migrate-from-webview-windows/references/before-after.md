@@ -156,7 +156,7 @@ class _DashboardPaneState extends State<DashboardPane> {
 ## Diff summary
 
 - `pubspec.yaml`: `webview_windows: ^0.4.0` -> `webview_flutter_windows:
-  ^1.1.1`; `window_manager` removed when it existed only for the workaround;
+  ^1.4.0`; `window_manager` removed when it existed only for the workaround;
   SDK floor raised to `^3.12.0`.
 - Import swapped to `package:webview_flutter_windows/webview_flutter_windows.dart`.
 - `WebErrorStatusTimeout` / `WebErrorStatusDisconnected` ->

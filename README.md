@@ -353,6 +353,28 @@ called again - for example with a different `userDataPath` - once all
 controllers are gone; it only throws a `PlatformException` while controllers
 are alive.
 
+## Together with `webview_windows`
+
+An app can contain both packages, for example because another dependency brings
+`webview_windows`. Each package uses its own native plugin, both webviews can be
+on screen at the same time, and the keyboard follows the user's click from one to
+the other.
+
+**Different browser arguments need separate folders.** By default both packages
+keep the browser's data in the same folder, and WebView2 accepts only one set of
+options per folder. If you pass `additionalArguments` to only one of them, or
+different ones to each, the webview that opens second fails. In this package the
+error is `webview_creation_failed`. Give this package a folder of its own:
+
+```dart
+await WebviewController.initializeEnvironment(
+  userDataPath: r'C:\path\to\profile',
+  additionalArguments: '--autoplay-policy=no-user-gesture-required',
+);
+```
+
+A new folder starts empty, so users have to log in again.
+
 ## Example app and tests
 
 A complete example (URL bar, loading indicator, DevTools, permission prompts)
@@ -373,7 +395,11 @@ The repository also ships:
 
 - a real-input integration test for the focus behavior
   (`example/integration_test/focus_test.dart`), which needs an interactive
-  Windows session.
+  Windows session,
+- integration tests with several windows and with `webview_windows` in the same
+  app. The
+  [example's README](https://github.com/omar-hanafy/webview_flutter_windows/blob/main/example/README.md)
+  says how to run them.
 
 Tip for your own widget tests: when driving a `WebviewController` under
 `testWidgets`, wrap `initialize()` and `dispose()` in `tester.runAsync(...)`.
@@ -402,6 +428,9 @@ Windows versions older than Windows 10 1809 are not supported.
   the user to the [runtime installer](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
 - **The build cannot download NuGet**: install
   [nuget.exe](https://www.nuget.org/downloads) manually and add it to `PATH`.
+- **`Integrity check for .../nuget.exe failed`**: the message comes from another
+  plugin that found a different version in the shared build folder. Version 1.3.3
+  and older left theirs there. Run `flutter clean` once.
 - **Keyboard input stays in the page after clicking it**: that is by design;
   click any Flutter widget or call `WebviewController.releaseFocus()` to
   return focus to Flutter.

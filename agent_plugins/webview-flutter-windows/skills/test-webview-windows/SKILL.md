@@ -18,12 +18,15 @@ below, verbatim.
 
 ## The channel contract (why the fake looks the way it does)
 
-- Plugin channel `io.jns.webview.win`: `initialize` must return a **map**
+These are the names from `>=1.4.0` on. Older versions of the package use
+`io.jns.webview.win` in place of `webview_flutter_windows`.
+
+- Plugin channel `webview_flutter_windows`: `initialize` must return a **map**
   `{'textureId': <int>}` (a bare int or a generic success reply crashes the
   controller); `dispose` arrives here with the texture id.
-- Per-instance method channel `io.jns.webview.win/<textureId>`: every
+- Per-instance method channel `webview_flutter_windows/<textureId>`: every
   controller method (`loadUrl`, `executeScript`, ...) lands here.
-- Event channel `io.jns.webview.win/<textureId>/events`: the controller
+- Event channel `webview_flutter_windows/<textureId>/events`: the controller
   subscribes on initialize; native events are maps
   `{'type': ..., 'value': ...}`. Without a mock stream handler, the
   subscription itself errors.
@@ -63,7 +66,9 @@ class MinimalWebviewFake {
   final List<MethodCall> calls = <MethodCall>[];
   MockStreamHandlerEventSink? sink;
 
-  static const MethodChannel _plugin = MethodChannel('io.jns.webview.win');
+  static const MethodChannel _plugin = MethodChannel(
+    'webview_flutter_windows',
+  );
 
   TestDefaultBinaryMessenger get _m =>
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -77,14 +82,14 @@ class MinimalWebviewFake {
           : null;
     });
     _m.setMockMethodCallHandler(
-      MethodChannel('io.jns.webview.win/$textureId'),
+      MethodChannel('webview_flutter_windows/$textureId'),
       (call) async {
         calls.add(call);
         return null;
       },
     );
     _m.setMockStreamHandler(
-      EventChannel('io.jns.webview.win/$textureId/events'),
+      EventChannel('webview_flutter_windows/$textureId/events'),
       // Block bodies REQUIRED here (rule 4).
       MockStreamHandler.inline(
         onListen: (arguments, events) {
@@ -100,7 +105,7 @@ class MinimalWebviewFake {
   void uninstall() {
     _m.setMockMethodCallHandler(_plugin, null);
     _m.setMockMethodCallHandler(
-      MethodChannel('io.jns.webview.win/$textureId'),
+      MethodChannel('webview_flutter_windows/$textureId'),
       null,
     );
     sink = null;
@@ -200,6 +205,7 @@ or per-method via `fake.onInstanceCall`.
 | `PlatformException(error, Invalid argument: Instance of 'MockStreamHandlerEventSink')` | Arrow body in `onListen`/`onCancel` leaked the sink into the reply envelope | Rule 4: block bodies |
 | "No Material widget found" | Pumped a `TextField`-bearing widget without Material | Rule 5: `MaterialApp(home: Scaffold(...))` |
 | `MissingPluginException` | Fake not installed before the call | Install in `setUp` first |
+| `MissingPluginException(No implementation found for method initialize on channel webview_flutter_windows)` although a fake is installed | The fake still has the channel names from before 1.4.0 | Replace `io.jns.webview.win` with `webview_flutter_windows` in the fake |
 | Events never arrive in test | Listener attached after emitting, or event sink not connected | Subscribe first; emit only after `initialize()` completed |
 | Event emitted but assertion sees old state (`testWidgets`) | Delivery microtask not run in the fake-async zone | Rule 3: `runAsync` a zero delay, then `pump()` |
 | Second test bleeds behavior into the first | Handlers left installed | `uninstall()` in `tearDown` |
