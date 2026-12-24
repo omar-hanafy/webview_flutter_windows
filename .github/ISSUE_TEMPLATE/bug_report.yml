@@ -110,7 +110,7 @@ body:
     attributes:
       label: Exception
       description: If a call failed, paste the whole exception with its code, message and details. They name the step and the Windows error.
-      placeholder: "PlatformException(unsupported_platform, Creating the Direct3D 11 device failed (D3D11CreateDevice: HRESULT 0x887A0004)., {step: direct3d11, hresult: 2289696772}, null)"
+      placeholder: "PlatformException(unsupported_platform, Creating the Direct3D 11 device failed (D3D11CreateDevice: HRESULT 0x887A0004)., {hresult: 2289696772, step: direct3d11}, null)"
 
   - type: textarea
     id: logs
