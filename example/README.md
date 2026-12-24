@@ -17,3 +17,11 @@ requires an interactive Windows session:
 ```sh
 flutter test integration_test/focus_test.dart -d windows
 ```
+
+[`integration_test/multi_window_test.dart`](integration_test/multi_window_test.dart)
+covers apps with several windows, each with its own Flutter engine. It needs
+`flutter drive`:
+
+```sh
+flutter drive --driver=test_driver/integration_test.dart --target=integration_test/multi_window_test.dart -d windows
+```

@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -12,12 +11,6 @@ void main() {
     _loadPagesWithSeparateControllers,
     timeout: const Timeout(Duration(minutes: 2)),
   );
-
-  testWidgets(
-    'loads a page after another engine in the process closes',
-    _loadPageAfterAnotherEngineCloses,
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
 }
 
 Future<void> _loadPagesWithSeparateControllers(WidgetTester tester) async {
@@ -25,15 +18,6 @@ Future<void> _loadPagesWithSeparateControllers(WidgetTester tester) async {
   // Native reconfiguration succeeds only after the last webview is gone.
   await WebviewController.initializeEnvironment();
   await _loadPage(tester, 'Second page');
-}
-
-// Every engine in the process shares the native window class behind a webview,
-// so closing one engine must not break webviews in the others.
-Future<void> _loadPageAfterAnotherEngineCloses(WidgetTester tester) async {
-  await const MethodChannel(
-    'webview_flutter_windows_example/test',
-  ).invokeMethod<void>('openAndCloseSecondEngine');
-  await _loadPage(tester, 'Page after another engine closed');
 }
 
 Future<void> _loadPage(WidgetTester tester, String title) async {
