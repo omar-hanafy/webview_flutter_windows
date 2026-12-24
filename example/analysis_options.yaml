@@ -4,6 +4,8 @@ analyzer:
   exclude:
     - build/**
     - windows/flutter/ephemeral/**
+    # Imports webview_windows, which only CI adds to the example.
+    - integration_test/webview_windows/**
 
 linter:
   rules:

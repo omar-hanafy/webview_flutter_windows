@@ -25,3 +25,13 @@ covers apps with several windows, each with its own Flutter engine. It needs
 ```sh
 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/multi_window_test.dart -d windows
 ```
+
+The tests in [`integration_test/webview_windows/`](integration_test/webview_windows)
+open webviews of this package and of `webview_windows` in one app. The example
+doesn't depend on `webview_windows`, so add it before you run them. Version
+0.4.0 only builds with Visual Studio 2022:
+
+```sh
+flutter pub add webview_windows@0.4.0
+flutter test integration_test/webview_windows -d windows
+```

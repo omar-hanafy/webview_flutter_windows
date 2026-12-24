@@ -166,12 +166,32 @@ jobs:
   native_tests:
     name: Native unit tests (Windows)
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Configure
-        run: cmake -S windows/test -B build/native_tests
+      # GitHub's runners have nuget on the PATH, most developers don't.
+      - name: Hide nuget
+        shell: pwsh
+        run: |
+          while ($nuget = Get-Command nuget -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1) {
+            Rename-Item $nuget.Source "$($nuget.Source).hidden"
+          }
+      - name: Configure next to another plugin's nuget.exe
+        shell: pwsh
+        run: |
+          $shared = New-Item build/native_tests/nuget.exe -Force -Value 'another version'
+          cmake -S windows/test -B build/native_tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Content $shared -Raw) -ne 'another version') { throw 'The file of the other plugin changed.' }
+      - name: Configure after an upgrade from 1.3.3, which left its nuget.exe there
+        shell: pwsh
+        run: |
+          Move-Item build/native_tests/nuget-*.exe build/native_tests/nuget.exe -Force
+          cmake -S windows/test -B build/native_tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path build/native_tests/nuget.exe) { throw 'The old file still stops other plugins.' }
       - name: Build
         run: cmake --build build/native_tests --config Release
       - name: Run
@@ -187,11 +207,13 @@ jobs:
         include:
           - name: Standalone WebView2 on the latest Windows runner
             runner: windows-latest
-            peer: false
-          # The peer's legacy coroutine headers require Visual Studio 2022.
+          # The legacy coroutine headers of both peers require Visual Studio 2022.
           - name: WebView2 alongside flutter_inappwebview_windows
             runner: windows-2022
-            peer: true
+            peer: flutter_inappwebview_windows@0.6.0
+          - name: WebView2 alongside webview_windows
+            runner: windows-2022
+            peer: webview_windows@0.4.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -203,7 +225,7 @@ jobs:
       - run: flutter pub get
         working-directory: example
       - name: Seed the build cache used by flutter_inappwebview_windows 0.6.0
-        if: matrix.peer
+        if: startsWith(matrix.peer, 'flutter_inappwebview_windows')
         shell: pwsh
         working-directory: example
         run: |
@@ -216,13 +238,21 @@ jobs:
             nuget install $id -Version $packages[$id] -ExcludeVersion -OutputDirectory build/windows/x64/packages -NonInteractive
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      # Without nuget on the PATH each plugin downloads its own version.
+      - name: Hide nuget
+        if: startsWith(matrix.peer, 'webview_windows')
+        shell: pwsh
+        run: |
+          while ($nuget = Get-Command nuget -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1) {
+            Rename-Item $nuget.Source "$($nuget.Source).hidden"
+          }
       - name: Register a second plugin that creates a dispatcher queue
         if: matrix.peer
         working-directory: example
-        run: flutter pub add flutter_inappwebview_windows@0.6.0
+        run: flutter pub add ${{ matrix.peer }}
       - run: flutter build windows --release
         working-directory: example
-      - name: Verify the plugin imports its own versioned NuGet targets
+      - name: Verify the plugin's project
         shell: pwsh
         working-directory: example
         run: |
@@ -236,6 +266,12 @@ jobs:
               throw "The Windows plugin does not import $relative"
             }
           }
+          # Without it, Visual Studio can keep the object files of an older version.
+          $version = (Select-String -Path ../pubspec.yaml -Pattern '^version: (\S+)').Matches[0].Groups[1].Value
+          $definitions = $project.SelectNodes("//*[local-name()='PreprocessorDefinitions']") | ForEach-Object { $_.InnerText }
+          if (!($definitions | Where-Object { $_.Contains("WEBVIEW_FLUTTER_WINDOWS_VERSION=`"$version`"") })) {
+            throw "The compiler's command line does not contain version $version"
+          }
       - name: Verify bundle contents
         shell: pwsh
         working-directory: example
@@ -245,8 +281,19 @@ jobs:
           if (!(Test-Path "$bundle/webview_flutter_windows_example.exe")) { throw "missing example exe" }
           if (!(Test-Path "$bundle/webview_flutter_windows_plugin.dll")) { throw "missing plugin dll" }
           if (!(Test-Path "$bundle/WebView2Loader.dll")) { throw "missing WebView2Loader.dll" }
+      # The linker connects every plugin that uses an exported name to one DLL.
+      - name: Verify the plugin exports only its own function
+        shell: pwsh
+        working-directory: example
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-Item "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" | Select-Object -Last 1
+          $exports = & $dumpbin /nologo /exports build/windows/x64/runner/Release/webview_flutter_windows_plugin.dll |
+            Select-String -Pattern '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+(\S+)' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value }
+          if ("$exports" -ne 'WebviewFlutterWindowsPluginRegisterWithRegistrar') { throw "The plugin exports: $exports" }
       - name: Verify the companion plugin registered
-        if: matrix.peer
+        if: startsWith(matrix.peer, 'flutter_inappwebview_windows')
         working-directory: example
         shell: pwsh
         run: |
@@ -256,6 +303,16 @@ jobs:
       - name: Run the WebView2 lifecycle
         working-directory: example
         run: flutter test integration_test/controller_lifecycle_test.dart -d windows --reporter expanded
+      - name: Run the keyboard focus tests
+        if: ${{ !matrix.peer }}
+        timeout-minutes: 10
+        working-directory: example
+        run: flutter test integration_test/focus_test.dart -d windows --reporter expanded
+      - name: Use the webviews of both packages
+        if: startsWith(matrix.peer, 'webview_windows')
+        timeout-minutes: 10
+        working-directory: example
+        run: flutter test integration_test/webview_windows -d windows --reporter expanded
       - name: Run the multi-window tests
         if: ${{ !matrix.peer }}
         working-directory: example
@@ -267,7 +324,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Require both Windows builds and runtime tests
+      - name: Require all Windows builds and runtime tests
         env:
           WINDOWS_RESULT: ${{ needs.windows_example.result }}
         run: test "$WINDOWS_RESULT" = success
