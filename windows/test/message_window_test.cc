@@ -1,6 +1,7 @@
 #include "util/message_window.h"
 
 #include <gtest/gtest.h>
+#include <wil/win32_helpers.h>
 
 namespace util {
 namespace {
@@ -13,7 +14,7 @@ TEST(MessageWindowTest, CreatesAWindowAfterTheClassWasUnregistered) {
   wchar_t class_name[256] = {};
   ASSERT_GT(GetClassName(first.get(), class_name, 256), 0);
   first.reset();
-  ASSERT_TRUE(UnregisterClass(class_name, nullptr));
+  ASSERT_TRUE(UnregisterClass(class_name, wil::GetModuleInstanceHandle()));
 
   EXPECT_TRUE(CreateMessageWindow());
 }
