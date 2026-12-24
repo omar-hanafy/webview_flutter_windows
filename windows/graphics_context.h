@@ -1,7 +1,6 @@
 #pragma once
 
 #include <D3d11.h>
-#include <d3d11_4.h>
 #include <windows.graphics.capture.h>
 #include <windows.ui.composition.h>
 #include <winrt/Windows.Foundation.h>
@@ -16,7 +15,6 @@ class GraphicsContext {
   // |rohelper| must outlive the context.
   [[nodiscard]] static StartResult<std::unique_ptr<GraphicsContext>> Create(
       rx::RoHelper* rohelper);
-  ~GraphicsContext();
 
   ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice* device() const {
     return device_winrt_.get();
@@ -49,15 +47,9 @@ class GraphicsContext {
  private:
   explicit GraphicsContext(rx::RoHelper* rohelper) : rohelper_(rohelper) {}
 
-  void WatchDevice();
-
   rx::RoHelper* rohelper_;
   winrt::com_ptr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>
       device_winrt_;
   winrt::com_ptr<ID3D11Device> device_{nullptr};
   winrt::com_ptr<ID3D11DeviceContext> device_context_{nullptr};
-  // Windows signals this event when it removes the device.
-  winrt::handle device_removed_;
-  DWORD device_removed_cookie_ = 0;
-  winrt::com_ptr<ID3D11Device4> watched_device_;
 };
