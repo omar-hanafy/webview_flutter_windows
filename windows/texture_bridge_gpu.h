@@ -2,12 +2,16 @@
 
 #include <flutter/texture_registrar.h>
 
+#include <memory>
+
 #include "texture_bridge.h"
 
 class TextureBridgeGpu : public TextureBridge {
  public:
-  TextureBridgeGpu(GraphicsContext* graphics_context,
-                   ABI::Windows::UI::Composition::IVisual* visual);
+  // |graphics_context| must outlive the last call of Close().
+  [[nodiscard]] static StartResult<std::shared_ptr<TextureBridgeGpu>> Create(
+      GraphicsContext* graphics_context,
+      ABI::Windows::UI::Composition::IVisual* visual);
 
   const FlutterDesktopGpuSurfaceDescriptor* GetSurfaceDescriptor(size_t width,
                                                                  size_t height);
@@ -16,6 +20,11 @@ class TextureBridgeGpu : public TextureBridge {
   void StopInternal() override;
 
  private:
+  TextureBridgeGpu(
+      GraphicsContext* graphics_context,
+      winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+          capture_item);
+
   FlutterDesktopGpuSurfaceDescriptor surface_descriptor_ = {};
   Size surface_size_ = {0, 0};
   winrt::com_ptr<ID3D11Texture2D> surface_{nullptr};

@@ -57,28 +57,48 @@ inline COREWEBVIEW2_PERMISSION_STATE WebViewPermissionStateToCW2PermissionState(
 
 }  // namespace
 
+// static
+StartResult<std::unique_ptr<Webview>> Webview::Create(
+    wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
+    std::shared_ptr<WebviewHost> host, HWND hwnd, HWND flutter_view_hwnd,
+    bool owns_window, bool offscreen_only) {
+  std::unique_ptr<Webview> webview(
+      new Webview(std::move(composition_controller), std::move(host), hwnd,
+                  flutter_view_hwnd, owns_window));
+  if (const auto initialized = webview->Initialize(offscreen_only);
+      !initialized) {
+    return std::unexpected(initialized.error());
+  }
+  return webview;
+}
+
 Webview::Webview(
     wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
-    WebviewHost* host, HWND hwnd, HWND flutter_view_hwnd, bool owns_window,
-    bool offscreen_only)
-    : composition_controller_(std::move(composition_controller)),
-      host_(host),
+    std::shared_ptr<WebviewHost> host, HWND hwnd, HWND flutter_view_hwnd,
+    bool owns_window)
+    : host_(std::move(host)),
       hwnd_(hwnd),
       flutter_view_hwnd_(flutter_view_hwnd),
-      owns_window_(owns_window) {
+      owns_window_(owns_window),
+      composition_controller_(std::move(composition_controller)) {}
+
+StartResult<void> Webview::Initialize(bool offscreen_only) {
   webview_controller_ =
       composition_controller_.try_query<ICoreWebView2Controller3>();
-
-  if (!webview_controller_ ||
-      FAILED(webview_controller_->get_CoreWebView2(webview_.put()))) {
-    return;
+  if (!webview_controller_) {
+    return StartFailure(start_step::kController, "ICoreWebView2Controller3",
+                        E_NOINTERFACE);
+  }
+  if (const HRESULT hr = webview_controller_->get_CoreWebView2(webview_.put());
+      FAILED(hr)) {
+    return StartFailure(start_step::kController, "get_CoreWebView2", hr);
   }
 
   webview_controller_->put_BoundsMode(COREWEBVIEW2_BOUNDS_MODE_USE_RAW_PIXELS);
   webview_controller_->put_ShouldDetectMonitorScaleChanges(FALSE);
   webview_controller_->put_RasterizationScale(1.0);
 
-  if (flutter_view_hwnd) {
+  if (flutter_view_hwnd_) {
     // Reparent the WebView2 input windows into the Flutter view's window
     // tree. WebView2 composition hosting has no keyboard injection API, so
     // the browser's hidden input window must take real Win32 focus for
@@ -87,7 +107,7 @@ Webview::Webview(
     // title bar, Flutter loses all key events). Parenting to the Flutter
     // view keeps focus changes inside one top-level tree.
     // See https://github.com/jnschulze/flutter-webview-windows/issues/230.
-    webview_controller_->put_ParentWindow(flutter_view_hwnd);
+    webview_controller_->put_ParentWindow(flutter_view_hwnd_);
   }
 
   if (SUCCEEDED(webview_->get_Settings(settings_.put())) && settings_) {
@@ -100,7 +120,9 @@ Webview::Webview(
   EnableSecurityUpdates();
   RegisterEventHandlers();
 
-  is_valid_ = CreateSurface(host->compositor(), hwnd, offscreen_only);
+  const auto surface = CreateSurface(offscreen_only);
+  is_valid_ = surface.has_value();
+  return surface;
 }
 
 Webview::~Webview() {
@@ -118,51 +140,59 @@ Webview::~Webview() {
   }
 }
 
-bool Webview::CreateSurface(
-    winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,
-    HWND hwnd, bool offscreen_only) {
-  winrt::com_ptr<ABI::Windows::UI::Composition::IContainerVisual> root;
-  if (FAILED(compositor->CreateContainerVisual(root.put()))) {
-    return false;
+StartResult<void> Webview::CreateSurface(bool offscreen_only) {
+  namespace composition = ABI::Windows::UI::Composition;
+  const auto failed = [](const char* call, HRESULT hr) {
+    return StartFailure(start_step::kSurface, call, hr);
+  };
+  const auto& compositor = host_->compositor();
+
+  winrt::com_ptr<composition::IContainerVisual> root;
+  winrt::com_ptr<composition::IContainerVisual> webview_container;
+  HRESULT hr = compositor->CreateContainerVisual(root.put());
+  if (SUCCEEDED(hr)) {
+    hr = compositor->CreateContainerVisual(webview_container.put());
+  }
+  if (FAILED(hr)) {
+    return failed("CreateContainerVisual", hr);
   }
 
-  surface_ = root.try_as<ABI::Windows::UI::Composition::IVisual>();
-  assert(surface_);
-
+  surface_ = root.try_as<composition::IVisual>();
   // initial size. doesn't matter as we resize the surface anyway.
   surface_->put_Size({1280, 720});
   surface_->put_IsVisible(true);
 
   // Create on-screen window for debugging purposes
   if (!offscreen_only) {
-    window_target_ = util::TryCreateDesktopWindowTarget(compositor, hwnd);
+    window_target_ = util::TryCreateDesktopWindowTarget(compositor, hwnd_);
     auto composition_target =
-        window_target_
-            .try_as<ABI::Windows::UI::Composition::ICompositionTarget>();
+        window_target_.try_as<composition::ICompositionTarget>();
     if (composition_target) {
       composition_target->put_Root(surface_.get());
     }
   }
 
-  winrt::com_ptr<ABI::Windows::UI::Composition::IVisual> webview_visual;
-  compositor->CreateContainerVisual(
-      reinterpret_cast<ABI::Windows::UI::Composition::IContainerVisual**>(
-          webview_visual.put()));
+  const auto webview_visual = webview_container.try_as<composition::IVisual>();
+  webview_container.try_as<composition::IVisual2>()->put_RelativeSizeAdjustment(
+      {1.0f, 1.0f});
 
-  auto webview_visual2 =
-      webview_visual.try_as<ABI::Windows::UI::Composition::IVisual2>();
-  if (webview_visual2) {
-    webview_visual2->put_RelativeSizeAdjustment({1.0f, 1.0f});
+  winrt::com_ptr<composition::IVisualCollection> children;
+  hr = root->get_Children(children.put());
+  if (SUCCEEDED(hr)) {
+    hr = children->InsertAtTop(webview_visual.get());
   }
-
-  winrt::com_ptr<ABI::Windows::UI::Composition::IVisualCollection> children;
-  root->get_Children(children.put());
-  children->InsertAtTop(webview_visual.get());
-  composition_controller_->put_RootVisualTarget(webview_visual2.get());
-
-  webview_controller_->put_IsVisible(true);
-
-  return true;
+  if (FAILED(hr)) {
+    return failed("InsertAtTop", hr);
+  }
+  hr = composition_controller_->put_RootVisualTarget(webview_visual.get());
+  if (FAILED(hr)) {
+    return failed("put_RootVisualTarget", hr);
+  }
+  hr = webview_controller_->put_IsVisible(true);
+  if (FAILED(hr)) {
+    return failed("put_IsVisible", hr);
+  }
+  return {};
 }
 
 void Webview::EnableSecurityUpdates() {
@@ -783,9 +813,8 @@ void Webview::SetPointerUpdate(int32_t pointer,
   rect.bottom = point.y + 2;
 
   host_->CreateWebViewPointerInfo(
-      [this, pointer, event, pointerFlags, point, rect, pressure](
-          wil::com_ptr<ICoreWebView2PointerInfo> pointerInfo,
-          std::unique_ptr<WebviewCreationError> error) {
+      [this, pointer, event, pointerFlags, point, rect,
+       pressure](wil::com_ptr<ICoreWebView2PointerInfo> pointerInfo) {
         if (pointerInfo) {
           ICoreWebView2PointerInfo* pInfo = pointerInfo.get();
           pInfo->put_PointerId(pointer);

@@ -3,87 +3,87 @@
 #include "util/d3dutil.h"
 #include "util/direct3d11.interop.h"
 
-GraphicsContext::GraphicsContext(rx::RoHelper* rohelper) : rohelper_(rohelper) {
-  device_ = CreateD3DDevice();
-  if (!device_) {
-    return;
-  }
+// static
+StartResult<std::unique_ptr<GraphicsContext>> GraphicsContext::Create(
+    rx::RoHelper* rohelper) {
+  std::unique_ptr<GraphicsContext> context(new GraphicsContext(rohelper));
 
-  device_->GetImmediateContext(device_context_.put());
-  if (FAILED(util::CreateDirect3D11DeviceFromDXGIDevice(
-          device_.try_as<IDXGIDevice>().get(),
-          (IInspectable**)device_winrt_.put()))) {
-    return;
+  if (const HRESULT hr = CreateD3DDevice(context->device_); FAILED(hr)) {
+    return StartFailure(start_step::kDirect3D11, "D3D11CreateDevice", hr);
   }
+  context->device_->GetImmediateContext(context->device_context_.put());
 
-  valid_ = true;
+  if (const HRESULT hr = util::CreateDirect3D11DeviceFromDXGIDevice(
+          context->device_.try_as<IDXGIDevice>().get(),
+          reinterpret_cast<IInspectable**>(context->device_winrt_.put()));
+      FAILED(hr)) {
+    return StartFailure(start_step::kDirect3D11,
+                        "CreateDirect3D11DeviceFromDXGIDevice", hr);
+  }
+  return context;
 }
 
-winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>
-GraphicsContext::CreateCompositor() {
-  winrt::com_ptr<IActivationFactory> af;
-  if (FAILED(rohelper_->GetActivationFactory(
-          RuntimeClass_Windows_UI_Composition_Compositor,
-          __uuidof(IActivationFactory), af.put_void()))) {
-    return nullptr;
-  }
-
+StartResult<winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>>
+GraphicsContext::CreateCompositor() const {
+  winrt::com_ptr<IActivationFactory> factory;
   winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor;
-  if (FAILED(af->ActivateInstance(
-          reinterpret_cast<IInspectable**>(compositor.put())))) {
-    return nullptr;
+  HRESULT hr = rohelper_->GetActivationFactory(
+      RuntimeClass_Windows_UI_Composition_Compositor,
+      __uuidof(IActivationFactory), factory.put_void());
+  if (SUCCEEDED(hr)) {
+    hr = factory->ActivateInstance(
+        reinterpret_cast<IInspectable**>(compositor.put()));
   }
-
+  if (FAILED(hr)) {
+    return StartFailure(start_step::kCompositor,
+                        "Windows.UI.Composition.Compositor", hr);
+  }
   return compositor;
 }
 
-winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+StartResult<
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>>
 GraphicsContext::CreateGraphicsCaptureItemFromVisual(
     ABI::Windows::UI::Composition::IVisual* visual) const {
   winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItemStatics>
-      capture_item_statics;
-  if (FAILED(rohelper_->GetActivationFactory(
-          RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem,
-          __uuidof(
-              ABI::Windows::Graphics::Capture::IGraphicsCaptureItemStatics),
-          capture_item_statics.put_void()))) {
-    return nullptr;
+      statics;
+  winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem> item;
+  HRESULT hr = rohelper_->GetActivationFactory(
+      RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem,
+      __uuidof(ABI::Windows::Graphics::Capture::IGraphicsCaptureItemStatics),
+      statics.put_void());
+  if (SUCCEEDED(hr)) {
+    hr = statics->CreateFromVisual(visual, item.put());
   }
-
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
-      capture_item;
-  if (FAILED(
-          capture_item_statics->CreateFromVisual(visual, capture_item.put()))) {
-    return nullptr;
+  if (FAILED(hr)) {
+    return StartFailure(start_step::kCapture,
+                        "GraphicsCaptureItem::CreateFromVisual", hr);
   }
-
-  return capture_item;
+  return item;
 }
 
-winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>
+StartResult<winrt::com_ptr<
+    ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>>
 GraphicsContext::CreateCaptureFramePool(
-    ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice* device,
     ABI::Windows::Graphics::DirectX::DirectXPixelFormat pixelFormat,
     INT32 numberOfBuffers, ABI::Windows::Graphics::SizeInt32 size) const {
   winrt::com_ptr<
       ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePoolStatics>
-      capture_frame_pool_statics;
-  if (FAILED(rohelper_->GetActivationFactory(
-          RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool,
-          __uuidof(ABI::Windows::Graphics::Capture::
-                       IDirect3D11CaptureFramePoolStatics),
-          capture_frame_pool_statics.put_void()))) {
-    return nullptr;
-  }
-
+      statics;
   winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>
-      capture_frame_pool;
-
-  if (FAILED(capture_frame_pool_statics->Create(device, pixelFormat,
-                                                numberOfBuffers, size,
-                                                capture_frame_pool.put()))) {
-    return nullptr;
+      frame_pool;
+  HRESULT hr = rohelper_->GetActivationFactory(
+      RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool,
+      __uuidof(
+          ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePoolStatics),
+      statics.put_void());
+  if (SUCCEEDED(hr)) {
+    hr = statics->Create(device(), pixelFormat, numberOfBuffers, size,
+                         frame_pool.put());
   }
-
-  return capture_frame_pool;
+  if (FAILED(hr)) {
+    return StartFailure(start_step::kCapture,
+                        "Direct3D11CaptureFramePool::Create", hr);
+  }
+  return frame_pool;
 }

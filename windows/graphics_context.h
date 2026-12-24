@@ -5,13 +5,16 @@
 #include <windows.ui.composition.h>
 #include <winrt/Windows.Foundation.h>
 
+#include <memory>
+
+#include "start_error.h"
 #include "util/rohelper.h"
 
 class GraphicsContext {
  public:
-  GraphicsContext(rx::RoHelper* rohelper);
-
-  inline bool IsValid() const { return valid_; }
+  // |rohelper| must outlive the context.
+  [[nodiscard]] static StartResult<std::unique_ptr<GraphicsContext>> Create(
+      rx::RoHelper* rohelper);
 
   ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice* device() const {
     return device_winrt_.get();
@@ -21,20 +24,31 @@ class GraphicsContext {
     return device_context_.get();
   }
 
-  winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> CreateCompositor();
+  // Windows removes a device when its driver crashes or is updated, for
+  // example. It never comes back, only a new device works.
+  bool IsDeviceRemoved() const {
+    return FAILED(device_->GetDeviceRemovedReason());
+  }
 
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+  // Needs a dispatcher queue on the calling thread.
+  [[nodiscard]] StartResult<
+      winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>>
+  CreateCompositor() const;
+
+  [[nodiscard]] StartResult<
+      winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>>
   CreateGraphicsCaptureItemFromVisual(
       ABI::Windows::UI::Composition::IVisual* visual) const;
 
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>
+  [[nodiscard]] StartResult<winrt::com_ptr<
+      ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>>
   CreateCaptureFramePool(
-      ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice* device,
       ABI::Windows::Graphics::DirectX::DirectXPixelFormat pixelFormat,
       INT32 numberOfBuffers, ABI::Windows::Graphics::SizeInt32 size) const;
 
  private:
-  bool valid_ = false;
+  explicit GraphicsContext(rx::RoHelper* rohelper) : rohelper_(rohelper) {}
+
   rx::RoHelper* rohelper_;
   winrt::com_ptr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>
       device_winrt_;

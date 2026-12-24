@@ -1079,6 +1079,10 @@ class _WebviewState extends State<Webview> {
   /// The geometry last handed to [WebviewController.setSize]. Frames that
   /// leave it unchanged cost one comparison and no channel traffic.
   _SurfaceGeometry? _reportedGeometry;
+
+  /// The controller that was reported because its webview stays blank. This
+  /// happens once, not with every change of the geometry.
+  WebviewController? _reportedBlank;
   bool _geometryCheckScheduled = false;
 
   @override
@@ -1256,14 +1260,32 @@ class _WebviewState extends State<Webview> {
     // Reports issued before the controller is ready queue up on [ready] and
     // are delivered in order once it completes, so the newest one wins.
     await _controller.ready;
-    if (!mounted || !_controller.value.isInitialized) {
+    final controller = _controller;
+    if (!mounted || !controller.value.isInitialized) {
       return;
     }
-    await _controller.setSize(
-      geometry.size,
-      scaleFactor: geometry.scaleFactor,
-      offset: geometry.offset,
-    );
+    try {
+      await controller.setSize(
+        geometry.size,
+        scaleFactor: geometry.scaleFactor,
+        offset: geometry.offset,
+      );
+      _reportedBlank = null;
+    } on PlatformException catch (exception, stack) {
+      if (identical(_reportedBlank, controller)) {
+        return;
+      }
+      _reportedBlank = controller;
+      // Nobody awaits this call, and without it the webview stays blank.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: exception,
+          stack: stack,
+          library: 'webview_flutter_windows',
+          context: ErrorDescription('while showing a webview'),
+        ),
+      );
+    }
   }
 
   @override

@@ -6,6 +6,7 @@
 //   flutter drive --driver=test_driver/integration_test.dart \
 //     --target=integration_test/multi_window_test.dart -d windows
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -13,6 +14,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
+
+import 'webview_page.dart';
 
 const _runner = MethodChannel('webview_flutter_windows_example/test');
 
@@ -29,26 +32,63 @@ const _page = '''
 ''';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().defaultTestTimeout =
+      const Timeout(Duration(minutes: 2));
+
+  tearDown(letPluginStartOver);
 
   group('loads a page after a second window closes', () {
     testWidgets(
       'that disposed its webview',
       (tester) => _loadPageAfter(tester, 'closeAfterDispose'),
-      timeout: const Timeout(Duration(minutes: 2)),
     );
 
     testWidgets(
       'with its webview still open',
       (tester) => _loadPageAfter(tester, 'closeWithOpenWebview'),
-      timeout: const Timeout(Duration(minutes: 2)),
     );
 
     testWidgets(
       'while its webview is being created',
       (tester) => _loadPageAfter(tester, 'closeWhileCreating'),
-      timeout: const Timeout(Duration(minutes: 2)),
     );
+  });
+
+  // All windows share a thread, which has one dispatcher queue. The engine that
+  // creates the first webview also creates the queue.
+  group('after the window that created the dispatcher queue closed', () {
+    testWidgets('an open webview keeps painting', (tester) async {
+      final second = await _SecondWindow.open(tester);
+      final page = WebviewPage(tester);
+      await page.open();
+      await second.close();
+      await page.expectRepaints();
+      await page.close();
+    });
+
+    testWidgets('the next webview starts', (tester) async {
+      final second = await _SecondWindow.open(tester);
+      final first = WebviewPage(tester);
+      await first.open();
+      await second.close();
+      await first.close();
+
+      final next = WebviewPage(tester);
+      await next.open();
+      await next.close();
+    });
+
+    testWidgets('a webview starts although its environment failed before', (
+      tester,
+    ) async {
+      final second = await _SecondWindow.open(tester);
+      await letPluginStartOver();
+      await second.close();
+
+      final page = WebviewPage(tester);
+      await page.open();
+      await page.close();
+    });
   });
 }
 
@@ -89,6 +129,41 @@ Future<Object?> _loadPage(WebviewController controller) async {
   return controller.executeScript('document.title');
 }
 
+/// A second window that creates the dispatcher queue. It never draws anything.
+class _SecondWindow {
+  _SecondWindow._(this._tester, this._commands, this._closed);
+
+  static const _port = 'webview_flutter_windows_example/second_window';
+
+  final WidgetTester _tester;
+  final SendPort _commands;
+  final Future<void> _closed;
+
+  static Future<_SecondWindow> open(WidgetTester tester) async {
+    await waitUntil(
+      () async => !await hasDispatcherQueue(),
+      () => 'The first window already has a dispatcher queue.',
+    );
+    await _finishDrawing(tester);
+    final messages = ReceivePort();
+    ui.IsolateNameServer.removePortNameMapping(_port);
+    ui.IsolateNameServer.registerPortWithName(messages.sendPort, _port);
+    final closed = _runner.invokeMethod<void>(
+      'openSecondWindow',
+      'createWebviewAndWait',
+    );
+    final commands = await messages.first.timeout(const Duration(minutes: 1));
+    return _SecondWindow._(tester, commands as SendPort, closed);
+  }
+
+  /// Completes once the window and its engine are gone.
+  Future<void> close() async {
+    await _finishDrawing(_tester);
+    _commands.send(null);
+    await _closed.timeout(const Duration(seconds: 30));
+  }
+}
+
 // The entry points of the second window. If one of them fails, its window stays
 // open and the test times out.
 
@@ -111,6 +186,18 @@ Future<void> closeWithOpenWebview() async {
 Future<void> closeWhileCreating() async {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(WebviewController().initialize());
+  await _runner.invokeMethod<void>('closeWindow');
+}
+
+@pragma('vm:entry-point')
+Future<void> createWebviewAndWait() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await WebviewController().initialize();
+  final commands = ReceivePort();
+  ui.IsolateNameServer.lookupPortByName(
+    _SecondWindow._port,
+  )!.send(commands.sendPort);
+  await commands.first;
   await _runner.invokeMethod<void>('closeWindow');
 }
 

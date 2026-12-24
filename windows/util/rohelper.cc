@@ -40,67 +40,53 @@
 
 #include <cwchar>
 
+#include "../start_error.h"
+
 namespace rx {
-template <typename T>
-bool AssignProcAddress(HMODULE comBaseModule, const char* name, T*& outProc) {
-  outProc = reinterpret_cast<T*>(GetProcAddress(comBaseModule, name));
-  return *outProc != nullptr;
+
+bool RoHelper::Load(const char* name, HMODULE& module) {
+  module = LoadLibraryA(name);
+  if (module == nullptr) {
+    mStatus = LastErrorResult();
+    mFailedCall = name;
+  }
+  return module != nullptr;
 }
 
-RoHelper::RoHelper(RO_INIT_TYPE init_type)
-    : mFpWindowsCreateStringReference(nullptr),
-      mFpGetActivationFactory(nullptr),
-      mFpCreateDispatcherQueueController(nullptr),
-      mFpRoInitialize(nullptr),
-      mFpRoUninitialize(nullptr),
-      mWinRtAvailable(false),
-      mShouldUninitialize(false),
-      mComBaseModule(nullptr),
-      mCoreMessagingModule(nullptr) {
-  mComBaseModule = LoadLibraryA("ComBase.dll");
+template <typename T>
+bool RoHelper::Find(HMODULE module, const char* name, T*& function) {
+  function = reinterpret_cast<T*>(GetProcAddress(module, name));
+  if (function == nullptr) {
+    mStatus = LastErrorResult();
+    mFailedCall = name;
+  }
+  return function != nullptr;
+}
 
-  if (mComBaseModule == nullptr) {
+// Loads everything at run time, so that an app still starts on a Windows
+// version without these functions and gets an error for the webview only.
+RoHelper::RoHelper(RO_INIT_TYPE init_type) {
+  if (!Load("ComBase.dll", mComBaseModule) ||
+      !Find(mComBaseModule, "WindowsCreateStringReference",
+            mFpWindowsCreateStringReference) ||
+      !Find(mComBaseModule, "RoGetActivationFactory",
+            mFpGetActivationFactory) ||
+      !Find(mComBaseModule, "RoInitialize", mFpRoInitialize) ||
+      !Find(mComBaseModule, "RoUninitialize", mFpRoUninitialize) ||
+      !Load("coremessaging.dll", mCoreMessagingModule) ||
+      !Find(mCoreMessagingModule, "CreateDispatcherQueueController",
+            mFpCreateDispatcherQueueController)) {
     return;
   }
 
-  if (!AssignProcAddress(mComBaseModule, "WindowsCreateStringReference",
-                         mFpWindowsCreateStringReference)) {
-    return;
-  }
-
-  if (!AssignProcAddress(mComBaseModule, "RoGetActivationFactory",
-                         mFpGetActivationFactory)) {
-    return;
-  }
-
-  if (!AssignProcAddress(mComBaseModule, "RoInitialize", mFpRoInitialize)) {
-    return;
-  }
-
-  if (!AssignProcAddress(mComBaseModule, "RoUninitialize", mFpRoUninitialize)) {
-    return;
-  }
-
-  mCoreMessagingModule = LoadLibraryA("coremessaging.dll");
-
-  if (mCoreMessagingModule == nullptr) {
-    return;
-  }
-
-  if (!AssignProcAddress(mCoreMessagingModule,
-                         "CreateDispatcherQueueController",
-                         mFpCreateDispatcherQueueController)) {
-    return;
-  }
-
-  auto result = mFpRoInitialize(init_type);
-
-  if (SUCCEEDED(result) || result == RPC_E_CHANGED_MODE) {
-    mWinRtAvailable = true;
-  }
+  mStatus = mFpRoInitialize(init_type);
+  mFailedCall = "RoInitialize";
   // Only S_OK/S_FALSE add an apartment reference that we must release.
   // RPC_E_CHANGED_MODE leaves WinRT usable but takes no reference.
-  mShouldUninitialize = SUCCEEDED(result);
+  mShouldUninitialize = SUCCEEDED(mStatus);
+  if (mShouldUninitialize || mStatus == RPC_E_CHANGED_MODE) {
+    mStatus = S_OK;
+  }
 }
 
 RoHelper::~RoHelper() {
@@ -110,22 +96,15 @@ RoHelper::~RoHelper() {
 
   if (mCoreMessagingModule != nullptr) {
     FreeLibrary(mCoreMessagingModule);
-    mCoreMessagingModule = nullptr;
   }
 
   if (mComBaseModule != nullptr) {
     FreeLibrary(mComBaseModule);
-    mComBaseModule = nullptr;
   }
 }
 
-bool RoHelper::WinRtAvailable() const { return mWinRtAvailable; }
-
 HRESULT RoHelper::GetActivationFactory(PCWSTR className, const IID& interfaceId,
                                        void** factory) {
-  if (!mWinRtAvailable) {
-    return E_FAIL;
-  }
   HSTRING name;
   HSTRING_HEADER header;
   const HRESULT hr = mFpWindowsCreateStringReference(
@@ -137,9 +116,6 @@ HRESULT RoHelper::CreateDispatcherQueueController(
     DispatcherQueueOptions options,
     ABI::Windows::System::IDispatcherQueueController**
         dispatcherQueueController) {
-  if (!mWinRtAvailable) {
-    return E_FAIL;
-  }
   return mFpCreateDispatcherQueueController(options, dispatcherQueueController);
 }
 

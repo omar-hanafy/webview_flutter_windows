@@ -7,16 +7,21 @@
 
 #include <memory>
 
-#include "graphics_context.h"
-#include "texture_bridge.h"
+#include "start_error.h"
+#include "texture_bridge_gpu.h"
 #include "webview.h"
+
+// Answers a method call with |code|, a message for people and, for programs,
+// the details {'step': String, 'hresult': int or null}.
+void ReplyError(flutter::MethodResult<flutter::EncodableValue>& result,
+                const StartError& error, const char* code);
 
 class WebviewBridge {
  public:
-  WebviewBridge(flutter::BinaryMessenger* messenger,
-                flutter::TextureRegistrar* texture_registrar,
-                GraphicsContext* graphics_context,
-                std::unique_ptr<Webview> webview);
+  [[nodiscard]] static StartResult<std::unique_ptr<WebviewBridge>> Create(
+      flutter::BinaryMessenger* messenger,
+      flutter::TextureRegistrar* texture_registrar,
+      std::unique_ptr<Webview> webview);
   ~WebviewBridge();
 
   // Stops handling method calls. The plugin calls this when Dart disposes the
@@ -34,6 +39,11 @@ class WebviewBridge {
   void NotifyParentWindowMoved() { webview_->NotifyParentWindowMoved(); }
 
  private:
+  WebviewBridge(flutter::BinaryMessenger* messenger,
+                flutter::TextureRegistrar* texture_registrar,
+                std::shared_ptr<TextureBridgeGpu> texture_bridge,
+                std::unique_ptr<Webview> webview);
+
   // Shared with Flutter's raster thread, which may still be drawing the texture
   // when this object is destroyed.
   std::shared_ptr<flutter::TextureVariant> flutter_texture_;

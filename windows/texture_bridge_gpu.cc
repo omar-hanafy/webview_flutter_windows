@@ -4,10 +4,24 @@
 
 #include "util/direct3d11.interop.h"
 
+// static
+StartResult<std::shared_ptr<TextureBridgeGpu>> TextureBridgeGpu::Create(
+    GraphicsContext* graphics_context,
+    ABI::Windows::UI::Composition::IVisual* visual) {
+  auto capture_item =
+      graphics_context->CreateGraphicsCaptureItemFromVisual(visual);
+  if (!capture_item) {
+    return std::unexpected(capture_item.error());
+  }
+  return std::shared_ptr<TextureBridgeGpu>(
+      new TextureBridgeGpu(graphics_context, std::move(*capture_item)));
+}
+
 TextureBridgeGpu::TextureBridgeGpu(
     GraphicsContext* graphics_context,
-    ABI::Windows::UI::Composition::IVisual* visual)
-    : TextureBridge(graphics_context, visual) {
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+        capture_item)
+    : TextureBridge(graphics_context, std::move(capture_item)) {
   surface_descriptor_.struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
   surface_descriptor_.format =
       kFlutterDesktopPixelFormatNone;  // no format required for DXGI surfaces

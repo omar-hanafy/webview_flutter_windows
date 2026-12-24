@@ -6,71 +6,90 @@
 #include <windows.system.h>
 
 #include <filesystem>
-#include <iostream>
 
-WebviewPlatform::WebviewPlatform()
-    : rohelper_(std::make_unique<rx::RoHelper>(RO_INIT_SINGLETHREADED)) {
-  if (rohelper_->WinRtAvailable()) {
-    if (!EnsureDispatcherQueue()) {
-      std::cerr << "Initializing the UI thread dispatcher queue failed."
-                << std::endl;
-      return;
+// static
+StartResult<std::shared_ptr<WebviewPlatform>> WebviewPlatform::Create() {
+  std::shared_ptr<WebviewPlatform> platform(new WebviewPlatform());
+  // The queue comes last, so that no other failure ever leaves one behind.
+  using Step = StartResult<void> (WebviewPlatform::*)();
+  for (const Step step : {&WebviewPlatform::InitializeWindowsRuntime,
+                          &WebviewPlatform::CheckGraphicsCapture,
+                          &WebviewPlatform::CreateGraphicsContext,
+                          &WebviewPlatform::EnsureDispatcherQueue}) {
+    if (const auto done = (platform.get()->*step)(); !done) {
+      return std::unexpected(done.error());
     }
-
-    if (!IsGraphicsCaptureSessionSupported()) {
-      std::cerr << "Windows::Graphics::Capture::GraphicsCaptureSession is not "
-                   "supported."
-                << std::endl;
-      return;
-    }
-
-    graphics_context_ = std::make_unique<GraphicsContext>(rohelper_.get());
-    valid_ = graphics_context_->IsValid();
   }
+  return platform;
 }
 
-bool WebviewPlatform::EnsureDispatcherQueue() {
-  winrt::com_ptr<ABI::Windows::System::IDispatcherQueueStatics> statics;
-  winrt::com_ptr<ABI::Windows::System::IDispatcherQueue> queue;
-  if (FAILED(rohelper_->GetActivationFactory(
-          RuntimeClass_Windows_System_DispatcherQueue,
-          __uuidof(ABI::Windows::System::IDispatcherQueueStatics),
-          statics.put_void())) ||
-      FAILED(statics->GetForCurrentThread(queue.put()))) {
-    return false;
+StartResult<void> WebviewPlatform::InitializeWindowsRuntime() {
+  rohelper_ = std::make_unique<rx::RoHelper>(RO_INIT_SINGLETHREADED);
+  if (FAILED(rohelper_->status())) {
+    return StartFailure(start_step::kWindowsRuntime, rohelper_->failed_call(),
+                        rohelper_->status());
   }
-  // A thread has one dispatcher queue. If the host created it, the host
-  // retains its controller and controls when the queue shuts down.
-  if (queue) {
-    return true;
-  }
-
-  DispatcherQueueOptions options{sizeof(DispatcherQueueOptions),
-                                 DQTYPE_THREAD_CURRENT, DQTAT_COM_STA};
-  return SUCCEEDED(rohelper_->CreateDispatcherQueueController(
-      options, dispatcher_queue_controller_.put()));
+  return {};
 }
 
-bool WebviewPlatform::IsGraphicsCaptureSessionSupported() {
+StartResult<void> WebviewPlatform::CheckGraphicsCapture() {
   winrt::com_ptr<
       ABI::Windows::Graphics::Capture::IGraphicsCaptureSessionStatics>
-      capture_session_statics;
-  if (FAILED(rohelper_->GetActivationFactory(
-          RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureSession,
-          __uuidof(
-              ABI::Windows::Graphics::Capture::IGraphicsCaptureSessionStatics),
-          capture_session_statics.put_void()))) {
-    return false;
-  }
-
+      statics;
   boolean is_supported = false;
-  if (FAILED(capture_session_statics->IsSupported(&is_supported))) {
-    return false;
+  HRESULT hr = rohelper_->GetActivationFactory(
+      RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureSession,
+      __uuidof(ABI::Windows::Graphics::Capture::IGraphicsCaptureSessionStatics),
+      statics.put_void());
+  if (SUCCEEDED(hr)) {
+    hr = statics->IsSupported(&is_supported);
   }
-
-  return !!is_supported;
+  if (FAILED(hr) || !is_supported) {
+    return StartFailure(start_step::kGraphicsCapture, "IsSupported", hr);
+  }
+  return {};
 }
 
+StartResult<void> WebviewPlatform::CreateGraphicsContext() {
+  auto context = GraphicsContext::Create(rohelper_.get());
+  if (!context) {
+    return std::unexpected(context.error());
+  }
+  graphics_context_ = std::move(*context);
+  return {};
+}
+
+StartResult<void> WebviewPlatform::EnsureDispatcherQueue() {
+  winrt::com_ptr<ABI::Windows::System::IDispatcherQueueStatics> statics;
+
+  HRESULT hr = rohelper_->GetActivationFactory(
+      RuntimeClass_Windows_System_DispatcherQueue,
+      __uuidof(ABI::Windows::System::IDispatcherQueueStatics),
+      statics.put_void());
+  if (SUCCEEDED(hr)) {
+    hr = statics->GetForCurrentThread(dispatcher_queue_.put());
+  }
+  if (FAILED(hr)) {
+    return StartFailure(start_step::kDispatcherQueue,
+                        "DispatcherQueue::GetForCurrentThread", hr);
+  }
+  // A thread has one dispatcher queue, so use the one that is there.
+  if (dispatcher_queue_) {
+    return {};
+  }
+
+  const DispatcherQueueOptions options{sizeof(DispatcherQueueOptions),
+                                       DQTYPE_THREAD_CURRENT, DQTAT_COM_STA};
+  hr = rohelper_->CreateDispatcherQueueController(
+      options, dispatcher_queue_controller_.put());
+  if (FAILED(hr)) {
+    return StartFailure(start_step::kDispatcherQueue,
+                        "CreateDispatcherQueueController", hr);
+  }
+  return {};
+}
+
+// static
 std::optional<std::wstring> WebviewPlatform::GetDefaultDataDirectory() {
   PWSTR path_tmp;
   if (!SUCCEEDED(

@@ -949,6 +949,62 @@ void main() {
       await unmountAndDispose(tester, controller);
     });
 
+    testWidgets('reports to FlutterError that the webview stays blank', (
+      tester,
+    ) async {
+      final cause = PlatformException(
+        code: 'method_failed',
+        message:
+            'Capturing the webview failed '
+            '(Direct3D11CaptureFramePool::Create: HRESULT 0x887A0005).',
+        details: {'step': 'capture', 'hresult': 0x887A0005},
+      );
+      final controller = await createInitializedController(tester);
+      var fails = true;
+      mockNativeSide(
+        onInstanceCall: (call) =>
+            call.method == 'setSize' && fails ? throw cause : null,
+      );
+      final reports = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reports.add;
+
+      Future<void> resizeTo(double width) async {
+        await tester.pumpWidget(
+          Center(
+            child: SizedBox(width: width, child: Webview(controller)),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await resizeTo(100);
+      await resizeTo(200);
+      await resizeTo(300);
+      final whileFailing = reports.length;
+      fails = false;
+      await resizeTo(400);
+      fails = true;
+      await resizeTo(500);
+      FlutterError.onError = previous;
+
+      expect(setSizeReports(), hasLength(5));
+      // Once, however often the size changes, and again after it has worked.
+      expect(whileFailing, 1);
+      expect(reports, hasLength(2));
+      final report = reports.first;
+      expect(report.library, 'webview_flutter_windows');
+      expect(
+        report.exception,
+        isA<PlatformException>()
+            .having((e) => e.code, 'code', cause.code)
+            .having((e) => e.message, 'message', cause.message)
+            .having((e) => e.details, 'details', cause.details),
+      );
+
+      await unmountAndDispose(tester, controller);
+    });
+
     testWidgets('reports its offset when inset from the window origin', (
       tester,
     ) async {

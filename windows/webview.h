@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "start_error.h"
 #include "util/surface_geometry.h"
 
 class WebviewHost;
@@ -158,7 +159,16 @@ class Webview {
   typedef std::function<void(bool success, std::vector<WebviewCookie> cookies)>
       GetCookiesCallback;
 
+  // Connects |composition_controller| to a surface of its own. Takes over
+  // |hwnd| if |owns_window| is set, also when it fails.
+  [[nodiscard]] static StartResult<std::unique_ptr<Webview>> Create(
+      wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
+      std::shared_ptr<WebviewHost> host, HWND hwnd, HWND flutter_view_hwnd,
+      bool owns_window, bool offscreen_only);
+
   ~Webview();
+
+  WebviewHost* host() const { return host_.get(); }
 
   ABI::Windows::UI::Composition::IVisual* const surface() {
     return surface_.get();
@@ -277,6 +287,8 @@ class Webview {
   }
 
  private:
+  // Declared first, so that everything below goes before the platform does.
+  std::shared_ptr<WebviewHost> host_;
   HWND hwnd_;
   HWND flutter_view_hwnd_;
   bool owns_window_;
@@ -301,7 +313,6 @@ class Webview {
   winrt::com_ptr<ABI::Windows::UI::Composition::Desktop::IDesktopWindowTarget>
       window_target_;
 
-  WebviewHost* host_;
   EventRegistrations event_registrations_{};
 
   UrlChangedCallback url_changed_callback_;
@@ -321,12 +332,11 @@ class Webview {
 
   Webview(
       wil::com_ptr<ICoreWebView2CompositionController> composition_controller,
-      WebviewHost* host, HWND hwnd, HWND flutter_view_hwnd, bool owns_window,
-      bool offscreen_only);
+      std::shared_ptr<WebviewHost> host, HWND hwnd, HWND flutter_view_hwnd,
+      bool owns_window);
 
-  bool CreateSurface(
-      winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,
-      HWND hwnd, bool offscreen_only);
+  [[nodiscard]] StartResult<void> Initialize(bool offscreen_only);
+  [[nodiscard]] StartResult<void> CreateSurface(bool offscreen_only);
   void RegisterEventHandlers();
   void EnableSecurityUpdates();
   void SendScroll(double offset, bool horizontal);

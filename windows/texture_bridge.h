@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "graphics_context.h"
+#include "start_error.h"
 
 typedef struct {
   size_t width;
@@ -22,11 +23,10 @@ class TextureBridge {
   typedef std::function<void(Size size)> SurfaceSizeChangedCallback;
   typedef std::chrono::duration<double, std::milli> FrameDuration;
 
-  TextureBridge(GraphicsContext* graphics_context,
-                ABI::Windows::UI::Composition::IVisual* visual);
   virtual ~TextureBridge();
 
-  bool Start();
+  // Starts capturing, or does nothing if that already happens.
+  [[nodiscard]] StartResult<void> Start();
   void Stop();
 
   // Stops for good and releases the capture objects, which belong to the
@@ -46,6 +46,11 @@ class TextureBridge {
   void SetFpsLimit(std::optional<int> max_fps);
 
  protected:
+  TextureBridge(
+      GraphicsContext* graphics_context,
+      winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+          capture_item);
+
   bool is_running_ = false;
 
   const GraphicsContext* graphics_context_;
