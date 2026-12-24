@@ -50,9 +50,14 @@ HRESULT WINAPI CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE type,
     return hr;
   }
   IUnknown* queues[] = {commands.Get()};
-  return D3D11On12CreateDevice(g_removable_device.Get(),
-                               D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
-                               queues, 1, 0, device, context, level);
+  // Without the second flag, a thread of Direct3D 11 on 12 ends the app if the
+  // device is removed while that thread works. The driver of a graphics card
+  // has no part in that.
+  return D3D11On12CreateDevice(
+      g_removable_device.Get(),
+      D3D11_CREATE_DEVICE_BGRA_SUPPORT |
+          D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
+      nullptr, 0, queues, 1, 0, device, context, level);
 }
 
 // Windows keeps the address of every function that a DLL imports in a table

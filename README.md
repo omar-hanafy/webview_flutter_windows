@@ -399,7 +399,7 @@ Windows versions older than Windows 10 1809 are not supported.
 names the step that failed and the Windows error, for example:
 
 ```text
-PlatformException(unsupported_platform, Creating the Direct3D 11 device failed (D3D11CreateDevice: HRESULT 0x887A0004)., {step: direct3d11, hresult: 2289696772}, null)
+PlatformException(unsupported_platform, Creating the Direct3D 11 device failed (D3D11CreateDevice: HRESULT 0x887A0004)., {hresult: 2289696772, step: direct3d11}, null)
 ```
 
 Please include all of it in a bug report. Your code can rely on `code`,
