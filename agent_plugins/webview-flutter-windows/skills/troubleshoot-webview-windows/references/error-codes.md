@@ -47,7 +47,7 @@ plugin sources.
 | `0x80010106` | `environment` | The runner's main thread is multithreaded. `windows/runner/main.cpp` must call `CoInitializeEx` with `COINIT_APARTMENTTHREADED`. |
 | `0x80080005` | `controller` | WebView2 cannot use the user data folder: missing drive, not writable, or a file has that name. |
 | `0x8007139F` | `controller` | Something else uses the same user data folder with other options. |
-| `0x887A0005` | `capture` | The graphics device was removed (driver update or crash). Dispose the controller and create a new one. |
+| `0x887A0005` | `capture` | The graphics device was removed (driver update or crash). Dispose the controller and create a new one. If a page is changing when the device is removed, an error inside Windows can end the app. |
 
 Up to 1.3.3 the message was only "The platform is not supported" or missing,
 `details` was null, and `unsupported_platform` stayed until the app restarted.

@@ -116,13 +116,9 @@ void main() {
     testWidgets('with a webview running, which says why it stopped', (
       tester,
     ) async {
-      const size = Size(640, 480);
-      await _runner.invokeMethod<void>('useRemovableDevice');
-      final first = WebviewController();
-      await first.initialize();
-      await first.setSize(size);
+      final first = await _openStillPage();
       await _runner.invokeMethod<void>('removeDevice');
-      await expectLater(first.setSize(size), throwsA(_captureFailed));
+      await expectLater(first.setSize(_size), throwsA(_captureFailed));
       await expectLater(first.resume(), throwsA(_captureFailed));
 
       await _expectStarts(tester);
@@ -132,15 +128,7 @@ void main() {
     testWidgets('with a webview running that nobody has shown yet', (
       tester,
     ) async {
-      await _runner.invokeMethod<void>('useRemovableDevice');
-      final first = WebviewController();
-      await first.initialize();
-      await first.setSize(const Size(640, 480));
-      final loaded = first.loadingState.firstWhere(
-        (state) => state == LoadingState.navigationCompleted,
-      );
-      await first.loadStringContent('<body style="background: red"></body>');
-      await loaded.timeout(const Duration(seconds: 30));
+      final first = await _openStillPage();
       await _runner.invokeMethod<void>('removeDevice');
 
       // Now Flutter asks for the first picture.
@@ -190,6 +178,26 @@ void main() {
 
     await _expectStarts(tester);
   });
+}
+
+const _size = Size(640, 480);
+
+/// A webview on a device that can be removed, once its page no longer changes.
+/// If the device goes away right after a frame, a thread of Windows' own
+/// capture (GraphicsCapture.dll) can end the app with an error that nobody can
+/// catch.
+Future<WebviewController> _openStillPage() async {
+  await _runner.invokeMethod<void>('useRemovableDevice');
+  final controller = WebviewController();
+  await controller.initialize();
+  await controller.setSize(_size);
+  final loaded = controller.loadingState.firstWhere(
+    (state) => state == LoadingState.navigationCompleted,
+  );
+  await controller.loadStringContent('<body style="background: red"></body>');
+  await loaded.timeout(const Duration(seconds: 30));
+  await Future<void>.delayed(const Duration(seconds: 2));
+  return controller;
 }
 
 /// A new webview starts and paints.
