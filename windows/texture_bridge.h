@@ -29,6 +29,11 @@ class TextureBridge {
   bool Start();
   void Stop();
 
+  // Stops for good and releases the capture objects, which belong to the
+  // platform thread. After that the bridge no longer uses the graphics context
+  // and can be destroyed on any thread.
+  void Close();
+
   void SetOnFrameAvailable(FrameAvailableCallback callback) {
     frame_available_ = std::move(callback);
   }

@@ -33,12 +33,17 @@ TextureBridge::TextureBridge(GraphicsContext* graphics_context,
       &on_closed_token_);
 }
 
-TextureBridge::~TextureBridge() {
+TextureBridge::~TextureBridge() { Close(); }
+
+void TextureBridge::Close() {
   const std::lock_guard<std::mutex> lock(mutex_);
   StopInternal();
   if (capture_item_) {
     capture_item_->remove_Closed(on_closed_token_);
+    capture_item_ = nullptr;
   }
+  frame_pool_ = nullptr;
+  last_frame_ = nullptr;
 }
 
 bool TextureBridge::Start() {

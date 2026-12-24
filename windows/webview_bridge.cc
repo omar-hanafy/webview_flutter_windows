@@ -195,16 +195,16 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
                              GraphicsContext* graphics_context,
                              std::unique_ptr<Webview> webview)
     : webview_(std::move(webview)), texture_registrar_(texture_registrar) {
-  texture_bridge_ =
-      std::make_unique<TextureBridgeGpu>(graphics_context, webview_->surface());
+  const auto texture_bridge =
+      std::make_shared<TextureBridgeGpu>(graphics_context, webview_->surface());
+  texture_bridge_ = texture_bridge;
 
   flutter_texture_ =
-      std::make_unique<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
+      std::make_shared<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
           kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
-          [bridge = static_cast<TextureBridgeGpu*>(texture_bridge_.get())](
-              size_t width,
-              size_t height) -> const FlutterDesktopGpuSurfaceDescriptor* {
-            return bridge->GetSurfaceDescriptor(width, height);
+          [texture_bridge](size_t width, size_t height)
+              -> const FlutterDesktopGpuSurfaceDescriptor* {
+            return texture_bridge->GetSurfaceDescriptor(width, height);
           }));
 
   texture_id_ = texture_registrar->RegisterTexture(flutter_texture_.get());
@@ -249,7 +249,11 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
 }
 
 WebviewBridge::~WebviewBridge() {
-  texture_registrar_->UnregisterTexture(texture_id_);
+  // Flutter unregisters the texture on its raster thread, which may be drawing
+  // it right now. The callback keeps the texture alive until that is done.
+  texture_bridge_->Close();
+  texture_registrar_->UnregisterTexture(texture_id_,
+                                        [texture = flutter_texture_]() {});
   // Tear down explicitly in a safe order: ~Webview closes the WebView2
   // controller, which can synchronously raise LostFocus and try to emit
   // through the event sink. Relying on member destruction order alone would

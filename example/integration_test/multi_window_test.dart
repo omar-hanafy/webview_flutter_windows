@@ -15,6 +15,18 @@ import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
 const _runner = MethodChannel('webview_flutter_windows_example/test');
 
+/// Never stops moving, so Flutter is still drawing the webview when it closes.
+const _page = '''
+<!DOCTYPE html>
+<title>Loaded</title>
+<style>
+  @keyframes move { to { transform: translateX(600px) } }
+  div { width: 200px; height: 200px; background: red;
+        animation: move .3s infinite alternate }
+</style>
+<div></div>
+''';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -56,7 +68,7 @@ Future<Object?> _loadPage(WebviewController controller) async {
   final loaded = controller.loadingState.firstWhere(
     (state) => state == LoadingState.navigationCompleted,
   );
-  await controller.loadStringContent('<title>Loaded</title>');
+  await controller.loadStringContent(_page);
   await loaded.timeout(const Duration(seconds: 30));
   return controller.executeScript('document.title');
 }
@@ -94,5 +106,7 @@ Future<WebviewController> _openWebviewInSecondWindow() async {
   if (await _loadPage(controller) != 'Loaded') {
     throw StateError('The page did not load in the second window.');
   }
+  // Let some frames through.
+  await Future<void>.delayed(const Duration(milliseconds: 150));
   return controller;
 }

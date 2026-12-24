@@ -34,8 +34,10 @@ class WebviewBridge {
   void NotifyParentWindowMoved() { webview_->NotifyParentWindowMoved(); }
 
  private:
-  std::unique_ptr<flutter::TextureVariant> flutter_texture_;
-  std::unique_ptr<TextureBridge> texture_bridge_;
+  // Shared with Flutter's raster thread, which may still be drawing the texture
+  // when this object is destroyed.
+  std::shared_ptr<flutter::TextureVariant> flutter_texture_;
+  std::shared_ptr<TextureBridge> texture_bridge_;
   std::unique_ptr<Webview> webview_;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> event_sink_;
   std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>>
