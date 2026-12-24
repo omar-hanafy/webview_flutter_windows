@@ -362,6 +362,23 @@ An app can contain both packages, for example because another dependency brings
 on screen at the same time, and the keyboard follows the user's click from one to
 the other.
 
+**Prepare `webview_windows` first.** It has to create the dispatcher queue of the
+UI thread itself, and a thread can only have one. If the app uses this package
+first, `webview_windows` fails with `unsupported_platform` until the app is
+restarted. Add `webview_windows` to your own dependencies and call this at app
+start, before anything of this package, including its `initializeEnvironment()`:
+
+```dart
+import 'package:webview_windows/webview_windows.dart' as webview_windows;
+
+if (Platform.isWindows) {
+  await webview_windows.WebviewController.initializeEnvironment();
+}
+```
+
+If another package already makes this call, let it run first. A second call fails
+with `environment_already_initialized`.
+
 **Different browser arguments need separate folders.** By default both packages
 keep the browser's data in the same folder, and WebView2 accepts only one set of
 options per folder. If you pass `additionalArguments` to only one of them, or

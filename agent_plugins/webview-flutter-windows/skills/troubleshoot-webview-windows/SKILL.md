@@ -37,6 +37,7 @@ report that cannot be fixed locally is ready to file at
 | `PlatformException(webview_creation_failed)`, `step` `controller` | User data folder locked or unwritable (0x80080005; AV lock, or a custom `userDataPath` without write permission), or in use with other options (0x8007139F, `-0x7ff8ec61` before 1.4.0; for example by `webview_windows` in the same app or by another version of the app) | Point `initializeEnvironment(userDataPath: ...)` at a writable per-app folder; close other instances; default location is under `LocalAppData`; for `webview_windows` see "Together with webview_windows" below |
 | `PlatformException(webview_creation_failed)`, any other `step` | Environment ok, controller creation failed (GPU/driver, exhausted resources) | Retry once; update graphics drivers; check `additionalArguments` for typos |
 | `PlatformException(unsupported_platform)` | `details['step']` names the part of Windows that is missing or failed | See the step and HRESULT tables in `references/error-codes.md`; require Windows 10 1809+; update graphics drivers |
+| `PlatformException(unsupported_platform)` from a controller of `webview_windows` in the same app | This package was used first and has the dispatcher queue of the UI thread, which `webview_windows` insists on creating | Prepare `webview_windows` at app start; see "Together with webview_windows" below |
 | `unsupported_platform` again and again until the app restarts, or a crash on the next `initialize()` after a failed one or after a window with a webview closed | Package `<1.4.0` kept the failed or stale platform | Upgrade to `>=1.4.0`, where every attempt starts from the beginning |
 | `StateError: ... not initialized. Call initialize() first.` | Method called before `initialize()` completed | Await `initialize()`; gate UI on `controller.value.isInitialized` |
 | `StateError: initialize() called after dispose` | Lifecycle bug in app code | Create a new controller instead of reusing a disposed one |
@@ -110,6 +111,14 @@ usually the documented behavior:
 which one). From 1.4.0 on both packages work in one app: each has its own native
 plugin, and the keyboard follows the user's click from one webview to the other.
 
+- `webview_windows` has to come first. It creates the dispatcher queue of the UI
+  thread itself. When this package was used before, also by
+  `initializeEnvironment`, `webview_windows` fails with `unsupported_platform`
+  until the app restarts. Prepare it at app start, before anything of this
+  package:
+  `if (Platform.isWindows) await webview_windows.WebviewController.initializeEnvironment();`.
+  When a package already makes this call, let it run first, because a second one
+  fails with `environment_already_initialized`.
 - Both use the same data folder by default, and WebView2 accepts only one set of
   options per folder. Different `additionalArguments`, also when only one side
   sets any, make the webview that opens second fail with
