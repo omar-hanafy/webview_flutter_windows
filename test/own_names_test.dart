@@ -41,6 +41,20 @@ void main() {
     ]);
   });
 
+  test('nothing in the top-level build folder', () {
+    final uses = [
+      for (final file in _filesIn('windows'))
+        if (file.path.endsWith('CMakeLists.txt') ||
+            file.path.endsWith('.cmake'))
+          // The native tests are a project of their own.
+          if (!file.uri.path.startsWith('windows/test/'))
+            for (final line in file.readAsLinesSync())
+              if (line.contains(r'${CMAKE_BINARY_DIR}')) line.trim(),
+    ];
+    // Where versions up to 1.3.3 left their nuget.exe, which is removed.
+    expect(uses, [r'set(_old_nuget "${CMAKE_BINARY_DIR}/nuget.exe")']);
+  });
+
   test('every channel', () async {
     final messenger =
         TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
