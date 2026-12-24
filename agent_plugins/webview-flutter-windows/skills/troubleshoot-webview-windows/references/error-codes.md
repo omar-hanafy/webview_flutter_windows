@@ -50,7 +50,7 @@ The channel names below apply from 1.4.0 on. Older versions use
 | `0x80010106` | `environment` | The runner's main thread is multithreaded. `windows/runner/main.cpp` must call `CoInitializeEx` with `COINIT_APARTMENTTHREADED`. |
 | `0x80080005` | `controller` | WebView2 cannot use the user data folder: missing drive, not writable, or a file has that name. |
 | `0x8007139F` | `controller` | Something else uses the same user data folder with other options, for example `webview_windows` in the same app. Before 1.4.0 the message shows it as `-0x7ff8ec61`. |
-| `0x887A0005` | `capture` | The graphics device was removed (driver update or crash). Dispose the controller and create a new one. If a page is changing when the device is removed, an error inside Windows can end the app. |
+| `0x887A0005` | `capture` | The graphics device was removed (driver update or crash). Dispose the controller and create a new one. If Flutter's whole window stays blank or frozen, restart the app ([flutter/flutter#198615](https://github.com/flutter/flutter/issues/198615)). If a page is changing when the device is removed, an error inside Windows can end the app. |
 
 Up to 1.3.3 the first two codes had only the message "The platform is not
 supported" or none, `details` was null, and `unsupported_platform` stayed until

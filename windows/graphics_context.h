@@ -26,9 +26,7 @@ class GraphicsContext {
 
   // Windows removes a device when its driver crashes or is updated, for
   // example. It never comes back, only a new device works.
-  bool IsDeviceRemoved() const {
-    return FAILED(device_->GetDeviceRemovedReason());
-  }
+  bool IsDeviceRemoved() const;
 
   // Needs a dispatcher queue on the calling thread.
   [[nodiscard]] StartResult<

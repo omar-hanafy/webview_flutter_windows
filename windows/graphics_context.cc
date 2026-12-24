@@ -23,6 +23,18 @@ StartResult<std::unique_ptr<GraphicsContext>> GraphicsContext::Create(
   return context;
 }
 
+bool GraphicsContext::IsDeviceRemoved() const {
+  // The device doesn't know until a call has reached its driver. Creating a
+  // texture that can be shared always does.
+  const CD3D11_TEXTURE2D_DESC desc(
+      DXGI_FORMAT_B8G8R8A8_UNORM, 1, 1, 1, 1,
+      D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+      D3D11_USAGE_DEFAULT, 0, 1, 0, D3D11_RESOURCE_MISC_SHARED);
+  winrt::com_ptr<ID3D11Texture2D> texture;
+  device_->CreateTexture2D(&desc, nullptr, texture.put());
+  return FAILED(device_->GetDeviceRemovedReason());
+}
+
 StartResult<winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor>>
 GraphicsContext::CreateCompositor() const {
   winrt::com_ptr<IActivationFactory> factory;

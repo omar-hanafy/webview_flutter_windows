@@ -1,3 +1,68 @@
+## 1.4.0
+
+* `WebviewController.initialize()` and `initializeEnvironment()` now say why a
+  webview didn't start. The message of the `PlatformException` names the step,
+  the Windows function and its error code, and `details` has the step and the
+  code for your app: `{'step': 'direct3d11', 'hresult': 0x887A0004}`. The
+  README lists the steps, the known causes and what helps
+  ([#25](https://github.com/omar-hanafy/webview_flutter_windows/issues/25),
+  [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+* Fix `initialize()` failing with `unsupported_platform` until the app restarts
+  after one failed check. Every attempt now starts from the beginning
+  ([#25](https://github.com/omar-hanafy/webview_flutter_windows/issues/25),
+  [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+* Fix a crash when a webview is created after the window that opened the first
+  webview was closed, after Windows removed the graphics device, or after
+  another plugin shut down the dispatcher queue of the UI thread
+  ([#25](https://github.com/omar-hanafy/webview_flutter_windows/issues/25),
+  [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27),
+  [#29](https://github.com/omar-hanafy/webview_flutter_windows/pull/29)).
+* Webviews no longer need a graphics driver with video support, and on a
+  computer without a Direct3D 11 driver they use the software device of
+  Windows. Both failed with `unsupported_platform`
+  ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+* Report a webview that Windows can't show, for example after the graphics
+  device was removed. Until now the app crashed or the webview stayed blank.
+  Now `initialize()` fails with `webview_creation_failed`, `setSize()` and
+  `resume()` throw a `PlatformException` with the code `method_failed`, and the
+  `Webview` widget reports it to `FlutterError.onError`. If a page is changing
+  at the moment Windows removes the device, an error inside Windows can still
+  end the app. After an update or a crash of the graphics driver, Flutter's own
+  window usually stays blank as well, and only a restart of the app helps
+  ([flutter/flutter#198615](https://github.com/flutter/flutter/issues/198615))
+  ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27),
+  [#29](https://github.com/omar-hanafy/webview_flutter_windows/pull/29)).
+* Fix nine system handles that every webview and every `resume()` left open
+  ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+* Fix the webviews of `webview_windows` staying blank in an app that contains
+  both packages. The native plugin class, its header, its function and its
+  platform channels now have names of their own. Start `webview_windows` first,
+  as the
+  [README](https://github.com/omar-hanafy/webview_flutter_windows#together-with-webview_windows)
+  shows
+  ([#24](https://github.com/omar-hanafy/webview_flutter_windows/issues/24),
+  [#26](https://github.com/omar-hanafy/webview_flutter_windows/pull/26)).
+* Fix the build stopping with `Integrity check for .../nuget.exe failed` next to
+  `webview_windows` or another plugin that downloads NuGet, and after switching
+  from `webview_windows` to this package without `flutter clean`
+  ([#24](https://github.com/omar-hanafy/webview_flutter_windows/issues/24),
+  [#26](https://github.com/omar-hanafy/webview_flutter_windows/pull/26)).
+* Fix the keyboard focus going back to Flutter when the user clicks from a
+  webview into the webview of another plugin.
+  `WebviewController.releaseFocus()` now does nothing when another window
+  already has the focus
+  ([#26](https://github.com/omar-hanafy/webview_flutter_windows/pull/26)).
+* Compile the native code again after every upgrade, also without
+  `flutter clean`
+  ([#26](https://github.com/omar-hanafy/webview_flutter_windows/pull/26)).
+* **Tests that fake the platform channels** have to replace `io.jns.webview.win`
+  with `webview_flutter_windows`. The
+  [migration guide](https://github.com/omar-hanafy/webview_flutter_windows/blob/main/migration_guide.md)
+  has all new names, also for native code that registers the plugin by hand
+  ([#26](https://github.com/omar-hanafy/webview_flutter_windows/pull/26)).
+* Building an app now needs Visual Studio 2022 17.3 or newer
+  ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+
 ## 1.3.3
 
 * Fix `WebviewController.initialize()` failing with `webview_creation_failed`
