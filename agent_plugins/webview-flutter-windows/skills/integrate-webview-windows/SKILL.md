@@ -36,9 +36,11 @@ substitute APIs from `webview_flutter` or the older `webview_windows`.
    management pattern; extend it, do not impose a new one.
 
 Add the dependency with `flutter pub add webview_flutter_windows` (or edit
-`pubspec.yaml` and run `flutter pub get`). Never depend on both
-`webview_windows` and `webview_flutter_windows`: they register the same
-native plugin class and method channel and conflict at runtime.
+`pubspec.yaml` and run `flutter pub get`). Don't add `webview_windows` next to
+it: this package replaces it. If another dependency brings `webview_windows`,
+both can stay in the app from `>=1.4.0` on; read "Together with
+webview_windows" in the `troubleshoot-webview-windows` skill. Before 1.4.0 the
+webviews of `webview_windows` stay blank in such an app.
 
 ## Canonical lifecycle
 
@@ -159,6 +161,9 @@ if (version == null) {
 
 Additionally, `initialize()` completes with a `PlatformException`
 (code `environment_creation_failed`) when the environment cannot be created.
+Since 1.4.0 `details` names the failed `step` and the `hresult`; log the whole
+exception, and offer "try again", because every attempt starts from the
+beginning.
 Handle both; do not assume the runtime exists in production apps. Minimum OS:
 Windows 10 1809 (the compositor uses `Windows.Graphics.Capture`).
 
@@ -207,8 +212,9 @@ not add focus workarounds. For programmatic control: `controller.focus()`
 
 | Symptom | Meaning | Action |
 | --- | --- | --- |
-| `PlatformException(environment_creation_failed)` | Runtime missing or user-data-folder problem | Runtime detection UX above; `troubleshoot-webview-windows` skill |
-| `PlatformException(webview_creation_failed)` | Environment exists, controller creation failed | `troubleshoot-webview-windows` skill |
+| `PlatformException(environment_creation_failed)` | Runtime missing or wrong `browserExePath` | Runtime detection UX above; `troubleshoot-webview-windows` skill |
+| `PlatformException(webview_creation_failed)` | Environment exists, controller creation failed, often a user-data-folder problem | `troubleshoot-webview-windows` skill |
+| `PlatformException(unsupported_platform)` | A part of Windows is missing or failed; `details['step']` names it | `troubleshoot-webview-windows` skill |
 | `StateError: ... not initialized` | Method called before `initialize()` completed | Fix call order; gate UI on `value.isInitialized` |
 | `MissingPluginException` | Running on a non-Windows host or in a test without mocks | Guard with `Platform.isWindows`; in tests use `test-webview-windows` |
 | Widget shows nothing | Controller not initialized, or headless without `setSize` | Gate on `isInitialized`; call `setSize` in headless use |

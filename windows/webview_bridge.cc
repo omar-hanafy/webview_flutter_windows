@@ -6,9 +6,9 @@
 #include <cmath>
 #include <format>
 
-#include "texture_bridge_gpu.h"
 #include "util/cursor_util.h"
 #include "util/surface_geometry.h"
+#include "webview_host.h"
 
 namespace {
 
@@ -190,15 +190,41 @@ static const std::optional<util::SurfaceGeometry> GetSurfaceGeometryFromArgs(
 
 }  // namespace
 
+void ReplyError(flutter::MethodResult<flutter::EncodableValue>& result,
+                const StartError& error, const char* code) {
+  using flutter::EncodableValue;
+  result.Error(code, error.message(),
+               EncodableValue(flutter::EncodableMap{
+                   {EncodableValue("step"), EncodableValue(error.step.name)},
+                   {EncodableValue("hresult"),
+                    FAILED(error.hr) ? EncodableValue(static_cast<int64_t>(
+                                           static_cast<uint32_t>(error.hr)))
+                                     : EncodableValue()},
+               }));
+}
+
+// static
+StartResult<std::unique_ptr<WebviewBridge>> WebviewBridge::Create(
+    flutter::BinaryMessenger* messenger,
+    flutter::TextureRegistrar* texture_registrar,
+    std::unique_ptr<Webview> webview) {
+  auto texture_bridge = TextureBridgeGpu::Create(
+      webview->host()->graphics_context(), webview->surface());
+  if (!texture_bridge) {
+    return std::unexpected(texture_bridge.error());
+  }
+  return std::unique_ptr<WebviewBridge>(
+      new WebviewBridge(messenger, texture_registrar,
+                        std::move(*texture_bridge), std::move(webview)));
+}
+
 WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
                              flutter::TextureRegistrar* texture_registrar,
-                             GraphicsContext* graphics_context,
+                             std::shared_ptr<TextureBridgeGpu> texture_bridge,
                              std::unique_ptr<Webview> webview)
-    : webview_(std::move(webview)), texture_registrar_(texture_registrar) {
-  const auto texture_bridge =
-      std::make_shared<TextureBridgeGpu>(graphics_context, webview_->surface());
-  texture_bridge_ = texture_bridge;
-
+    : texture_bridge_(texture_bridge),
+      webview_(std::move(webview)),
+      texture_registrar_(texture_registrar) {
   flutter_texture_ =
       std::make_shared<flutter::TextureVariant>(flutter::GpuSurfaceTexture(
           kFlutterDesktopGpuSurfaceTypeDxgiSharedHandle,
@@ -215,7 +241,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
   //});
 
   const auto method_channel_name =
-      std::format("io.jns.webview.win/{}", texture_id_);
+      std::format("{}/{}", kChannelName, texture_id_);
   method_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           messenger, method_channel_name,
@@ -225,7 +251,7 @@ WebviewBridge::WebviewBridge(flutter::BinaryMessenger* messenger,
   });
 
   const auto event_channel_name =
-      std::format("io.jns.webview.win/{}/events", texture_id_);
+      std::format("{}/{}/events", kChannelName, texture_id_);
   event_channel_ =
       std::make_unique<flutter::EventChannel<flutter::EncodableValue>>(
           messenger, event_channel_name,
@@ -506,7 +532,9 @@ void WebviewBridge::HandleMethodCall(
     const auto geometry = GetSurfaceGeometryFromArgs(method_call.arguments());
     if (geometry) {
       webview_->SetSurfaceSize(*geometry);
-      texture_bridge_->Start();
+      if (const auto started = texture_bridge_->Start(); !started) {
+        return ReplyError(*result, started.error(), kMethodFailed);
+      }
       return result->Success();
     }
     return result->Error(kErrorInvalidArgs);
@@ -573,7 +601,9 @@ void WebviewBridge::HandleMethodCall(
   // resume
   if (method_name.compare(kMethodResume) == 0) {
     webview_->Resume();
-    texture_bridge_->Start();
+    if (const auto started = texture_bridge_->Start(); !started) {
+      return ReplyError(*result, started.error(), kMethodFailed);
+    }
     return result->Success();
   }
 

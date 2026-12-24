@@ -4,10 +4,24 @@
 
 #include "util/direct3d11.interop.h"
 
+// static
+StartResult<std::shared_ptr<TextureBridgeGpu>> TextureBridgeGpu::Create(
+    GraphicsContext* graphics_context,
+    ABI::Windows::UI::Composition::IVisual* visual) {
+  auto capture_item =
+      graphics_context->CreateGraphicsCaptureItemFromVisual(visual);
+  if (!capture_item) {
+    return std::unexpected(capture_item.error());
+  }
+  return std::shared_ptr<TextureBridgeGpu>(
+      new TextureBridgeGpu(graphics_context, std::move(*capture_item)));
+}
+
 TextureBridgeGpu::TextureBridgeGpu(
     GraphicsContext* graphics_context,
-    ABI::Windows::UI::Composition::IVisual* visual)
-    : TextureBridge(graphics_context, visual) {
+    winrt::com_ptr<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>
+        capture_item)
+    : TextureBridge(graphics_context, std::move(capture_item)) {
   surface_descriptor_.struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
   surface_descriptor_.format =
       kFlutterDesktopPixelFormatNone;  // no format required for DXGI surfaces
@@ -22,6 +36,9 @@ void TextureBridgeGpu::ProcessFrame(
   const auto height = desc.Height;
 
   EnsureSurface(width, height);
+  if (!surface_) {
+    return;
+  }
 
   auto device_context = graphics_context_->d3d_device_context();
 
@@ -82,11 +99,13 @@ TextureBridgeGpu::GetSurfaceDescriptor(size_t width, size_t height) {
     ProcessFrame(last_frame_);
   }
 
-  if (surface_) {
-    // Gets released in the SurfaceDescriptor's release callback.
-    surface_->AddRef();
+  // There was no frame yet, or no texture could be created for it.
+  if (!surface_) {
+    return nullptr;
   }
 
+  // Gets released in the SurfaceDescriptor's release callback.
+  surface_->AddRef();
   return &surface_descriptor_;
 }
 

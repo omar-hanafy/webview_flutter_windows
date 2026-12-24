@@ -4,8 +4,10 @@
 
 | 0.4.x | 1.x |
 | --- | --- |
-| `webview_windows: ^0.4.0` (pubspec) | `webview_flutter_windows: ^1.1.1` |
+| `webview_windows: ^0.4.0` (pubspec) | `webview_flutter_windows: ^1.4.0` |
 | `package:webview_windows/webview_windows.dart` | `package:webview_flutter_windows/webview_flutter_windows.dart` |
+| Platform channels `io.jns.webview.win[/<id>[/events]]` (only tests use them) | `webview_flutter_windows[/<id>[/events]]` (>=1.4.0) |
+| Native header `webview_windows_plugin.h`, function `WebviewWindowsPluginRegisterWithRegistrar` (only for plugins registered by hand) | `webview_flutter_windows_plugin.h`, `WebviewFlutterWindowsPluginRegisterWithRegistrar` (>=1.4.0) |
 
 ## WebErrorStatus values (complete, 19 rows)
 

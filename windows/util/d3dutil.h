@@ -1,31 +1,25 @@
 #pragma once
 
 #include <D3d11.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.System.h>
+#include <winrt/base.h>
 
-inline auto CreateD3DDevice(D3D_DRIVER_TYPE const type,
-                            winrt::com_ptr<ID3D11Device>& device) {
-  WINRT_ASSERT(!device);
+// Creates a Direct3D 11 device, in software only if there is no graphics card.
+// Flutter draws on the card and cannot show what a software device paints.
+inline HRESULT CreateD3DDevice(winrt::com_ptr<ID3D11Device>& device) {
+  const auto create = [&device](D3D_DRIVER_TYPE type, UINT flags) {
+    return D3D11CreateDevice(nullptr, type, nullptr, flags, nullptr, 0,
+                             D3D11_SDK_VERSION, device.put(), nullptr, nullptr);
+  };
 
-  UINT flags =
-      D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
-
-  //#ifdef _DEBUG
-  //	flags |= D3D11_CREATE_DEVICE_DEBUG;
-  //#endif
-
-  return D3D11CreateDevice(nullptr, type, nullptr, flags, nullptr, 0,
-                           D3D11_SDK_VERSION, device.put(), nullptr, nullptr);
-}
-
-inline auto CreateD3DDevice() {
-  winrt::com_ptr<ID3D11Device> device;
-  HRESULT hr = CreateD3DDevice(D3D_DRIVER_TYPE_HARDWARE, device);
-
-  if (DXGI_ERROR_UNSUPPORTED == hr) {
-    CreateD3DDevice(D3D_DRIVER_TYPE_WARP, device);
+  HRESULT hr =
+      create(D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT |
+                                           D3D11_CREATE_DEVICE_VIDEO_SUPPORT);
+  // Some drivers have no video support, and the software device never has.
+  if (hr == DXGI_ERROR_UNSUPPORTED) {
+    hr = create(D3D_DRIVER_TYPE_HARDWARE, D3D11_CREATE_DEVICE_BGRA_SUPPORT);
   }
-
-  return device;
+  if (hr == DXGI_ERROR_UNSUPPORTED) {
+    hr = create(D3D_DRIVER_TYPE_WARP, D3D11_CREATE_DEVICE_BGRA_SUPPORT);
+  }
+  return hr;
 }

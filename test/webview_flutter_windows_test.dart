@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
-const MethodChannel _pluginChannel = MethodChannel('io.jns.webview.win');
+const MethodChannel _pluginChannel = MethodChannel('webview_flutter_windows');
 const StandardMethodCodec _codec = StandardMethodCodec();
 
 void main() {
@@ -38,7 +38,7 @@ void main() {
     });
 
     messenger.setMockMethodCallHandler(
-      MethodChannel('io.jns.webview.win/$textureId'),
+      MethodChannel('webview_flutter_windows/$textureId'),
       (call) async {
         instanceLog.add(call);
         return onInstanceCall?.call(call);
@@ -46,7 +46,7 @@ void main() {
     );
 
     messenger.setMockStreamHandler(
-      EventChannel('io.jns.webview.win/$textureId/events'),
+      EventChannel('webview_flutter_windows/$textureId/events'),
       // Block bodies on purpose: the mock encodes the callback's runtime
       // return value into the `listen`/`cancel` reply envelope, and an arrow
       // body would leak the (unencodable) assignment value.
@@ -302,7 +302,7 @@ void main() {
             ? 'Updating the DevTools setting failed.'
             : 'Opening DevTools failed.';
         messenger.setMockMethodCallHandler(
-          const MethodChannel('io.jns.webview.win/1'),
+          const MethodChannel('webview_flutter_windows/1'),
           (call) async {
             instanceLog.add(call);
             throw PlatformException(code: 'method_failed', message: message);
@@ -360,7 +360,7 @@ void main() {
 
     test('setZoomControlEnabled propagates native failures', () async {
       messenger.setMockMethodCallHandler(
-        const MethodChannel('io.jns.webview.win/1'),
+        const MethodChannel('webview_flutter_windows/1'),
         (call) async {
           instanceLog.add(call);
           throw PlatformException(
@@ -400,7 +400,7 @@ void main() {
 
     test('setDefaultContextMenusEnabled propagates native failures', () async {
       messenger.setMockMethodCallHandler(
-        const MethodChannel('io.jns.webview.win/1'),
+        const MethodChannel('webview_flutter_windows/1'),
         (call) async {
           instanceLog.add(call);
           throw PlatformException(
@@ -949,6 +949,62 @@ void main() {
       await unmountAndDispose(tester, controller);
     });
 
+    testWidgets('reports to FlutterError that the webview stays blank', (
+      tester,
+    ) async {
+      final cause = PlatformException(
+        code: 'method_failed',
+        message:
+            'Capturing the webview failed '
+            '(Direct3D11CaptureFramePool::Create: HRESULT 0x887A0005).',
+        details: {'step': 'capture', 'hresult': 0x887A0005},
+      );
+      final controller = await createInitializedController(tester);
+      var fails = true;
+      mockNativeSide(
+        onInstanceCall: (call) =>
+            call.method == 'setSize' && fails ? throw cause : null,
+      );
+      final reports = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = reports.add;
+
+      Future<void> resizeTo(double width) async {
+        await tester.pumpWidget(
+          Center(
+            child: SizedBox(width: width, child: Webview(controller)),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await resizeTo(100);
+      await resizeTo(200);
+      await resizeTo(300);
+      final whileFailing = reports.length;
+      fails = false;
+      await resizeTo(400);
+      fails = true;
+      await resizeTo(500);
+      FlutterError.onError = previous;
+
+      expect(setSizeReports(), hasLength(5));
+      // Once, however often the size changes, and again after it has worked.
+      expect(whileFailing, 1);
+      expect(reports, hasLength(2));
+      final report = reports.first;
+      expect(report.library, 'webview_flutter_windows');
+      expect(
+        report.exception,
+        isA<PlatformException>()
+            .having((e) => e.code, 'code', cause.code)
+            .having((e) => e.message, 'message', cause.message)
+            .having((e) => e.details, 'details', cause.details),
+      );
+
+      await unmountAndDispose(tester, controller);
+    });
+
     testWidgets('reports its offset when inset from the window origin', (
       tester,
     ) async {
@@ -1330,7 +1386,7 @@ void main() {
         return tester.runAsync<Object?>(() async {
           ByteData? reply;
           await messenger.handlePlatformMessage(
-            'io.jns.webview.win/1',
+            'webview_flutter_windows/1',
             _codec.encodeMethodCall(
               const MethodCall('permissionRequested', {
                 'url': 'https://a',
@@ -1367,7 +1423,7 @@ void main() {
       final reply = await tester.runAsync(() async {
         ByteData? data;
         await messenger.handlePlatformMessage(
-          'io.jns.webview.win/1',
+          'webview_flutter_windows/1',
           _codec.encodeMethodCall(
             const MethodCall('permissionRequested', {
               'url': 'https://a',

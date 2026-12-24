@@ -1,5 +1,34 @@
 # Migration guide
 
+* [Upgrading from `webview_flutter_windows` 1.3.3 or older to 1.4.0](#upgrading-from-webview_flutter_windows-133-or-older-to-140)
+* [Upgrading from `webview_windows` 0.4.x to `webview_flutter_windows` 1.0.0](#upgrading-from-webview_windows-04x-to-webview_flutter_windows-100)
+
+## Upgrading from `webview_flutter_windows` 1.3.3 or older to 1.4.0
+
+The Dart API doesn't change, and most apps have nothing to do. Up to 1.3.3 the
+native plugin still had the names of `webview_windows`, so an app with both
+packages didn't work. 1.4.0 has names of its own:
+
+| | Up to 1.3.3 | From 1.4.0 |
+| --- | --- | --- |
+| Platform channels | `io.jns.webview.win`, `io.jns.webview.win/<id>`, `io.jns.webview.win/<id>/events` | `webview_flutter_windows`, `webview_flutter_windows/<id>`, `webview_flutter_windows/<id>/events` |
+| Header | `webview_windows_plugin.h` | `webview_flutter_windows_plugin.h` |
+| Function | `WebviewWindowsPluginRegisterWithRegistrar` | `WebviewFlutterWindowsPluginRegisterWithRegistrar` |
+
+* **Tests that fake the platform channels:** replace `io.jns.webview.win` with
+  `webview_flutter_windows` everywhere. A test that still has the old name fails
+  with `No implementation found for method initialize on channel
+  webview_flutter_windows`.
+* **Native code that registers the plugin by hand:** include
+  `<webview_flutter_windows/webview_flutter_windows_plugin.h>` and call the new
+  function. The old header still works, but not in the same file as the header
+  of `webview_windows`.
+* **Scripts that look for the function in `generated_plugin_registrant.cc`**
+  need the new name. Flutter generates that file again by itself.
+
+If another dependency brings `webview_windows`, read
+[Together with `webview_windows`](https://github.com/omar-hanafy/webview_flutter_windows#together-with-webview_windows).
+
 ## Upgrading from `webview_windows` 0.4.x to `webview_flutter_windows` 1.0.0
 
 Version 1.0.0 is the first stable release of
@@ -45,6 +74,9 @@ import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 The compatibility barrel
 `package:webview_flutter_windows/webview_windows.dart` remains available, but
 new code should use `webview_flutter_windows.dart`.
+
+Tests that fake the platform channels need their new names, see
+[Upgrading to 1.4.0](#upgrading-from-webview_flutter_windows-133-or-older-to-140).
 
 ### 2. New SDK floors
 
@@ -234,9 +266,9 @@ returns focus to Flutter instead of cycling inside the page.
 
 These only matter for building, not for your Dart code:
 
-* Building requires Visual Studio 2022 with the *Desktop development with
-  C++* workload and CMake 3.20+ (current Visual Studio installations bundle
-  a newer CMake).
+* Building requires Visual Studio 2022 17.3 or newer with the *Desktop
+  development with C++* workload and CMake 3.20+ (current Visual Studio
+  installations bundle a newer CMake).
 * The plugin itself is compiled as C++23, but it no longer forces a C++
   language level onto your app. In 0.4.x the plugin propagated `cxx_std_20`
   to consuming targets; if your own native code in `windows/runner` happened

@@ -47,20 +47,20 @@ class RoHelper {
  public:
   RoHelper(RO_INIT_TYPE init_type);
   ~RoHelper();
-  bool WinRtAvailable() const;
-  bool SupportedWindowsRelease();
-  HRESULT GetStringReference(PCWSTR source, HSTRING* act,
-                             HSTRING_HEADER* header);
-  HRESULT GetActivationFactory(const HSTRING act, const IID& interfaceId,
-                               void** fac);
-  HRESULT WindowsCompareStringOrdinal(HSTRING one, HSTRING two, int* result);
+  RoHelper(const RoHelper&) = delete;
+  RoHelper& operator=(const RoHelper&) = delete;
+
+  // S_OK if the Windows Runtime can be used on this thread. Otherwise the error
+  // of failed_call(), and no other member may be called.
+  HRESULT status() const { return mStatus; }
+  const char* failed_call() const { return mFailedCall; }
+
+  HRESULT GetActivationFactory(PCWSTR className, const IID& interfaceId,
+                               void** factory);
   HRESULT CreateDispatcherQueueController(
       DispatcherQueueOptions options,
       ABI::Windows::System::IDispatcherQueueController**
           dispatcherQueueController);
-  HRESULT WindowsDeleteString(HSTRING one);
-  HRESULT RoInitialize(RO_INIT_TYPE type);
-  void RoUninitialize();
 
  private:
   using WindowsCreateStringReference_ = HRESULT __stdcall(PCWSTR, UINT32,
@@ -69,11 +69,6 @@ class RoHelper {
 
   using GetActivationFactory_ = HRESULT __stdcall(HSTRING, REFIID, void**);
 
-  using WindowsCompareStringOrginal_ = HRESULT __stdcall(HSTRING, HSTRING,
-                                                         int*);
-
-  using WindowsDeleteString_ = HRESULT __stdcall(HSTRING);
-
   using CreateDispatcherQueueController_ =
       HRESULT __stdcall(DispatcherQueueOptions,
                         ABI::Windows::System::IDispatcherQueueController**);
@@ -81,22 +76,27 @@ class RoHelper {
   using RoInitialize_ = HRESULT __stdcall(RO_INIT_TYPE);
   using RoUninitialize_ = void __stdcall();
 
-  WindowsCreateStringReference_* mFpWindowsCreateStringReference;
-  GetActivationFactory_* mFpGetActivationFactory;
-  WindowsCompareStringOrginal_* mFpWindowsCompareStringOrdinal;
-  CreateDispatcherQueueController_* mFpCreateDispatcherQueueController;
-  WindowsDeleteString_* mFpWindowsDeleteString;
-  RoInitialize_* mFpRoInitialize;
-  RoUninitialize_* mFpRoUninitialize;
+  // Both record the error and return false when they fail.
+  bool Load(const char* name, HMODULE& module);
+  template <typename T>
+  bool Find(HMODULE module, const char* name, T*& function);
 
-  bool mWinRtAvailable;
+  WindowsCreateStringReference_* mFpWindowsCreateStringReference = nullptr;
+  GetActivationFactory_* mFpGetActivationFactory = nullptr;
+  CreateDispatcherQueueController_* mFpCreateDispatcherQueueController =
+      nullptr;
+  RoInitialize_* mFpRoInitialize = nullptr;
+  RoUninitialize_* mFpRoUninitialize = nullptr;
+
+  HRESULT mStatus = E_FAIL;
+  const char* mFailedCall = "";
   // True only when this instance actually initialized the apartment (RoInitialize
   // returned S_OK/S_FALSE), so the destructor balances it with RoUninitialize.
   // RPC_E_CHANGED_MODE means WinRT is usable but we took no reference, so we
   // must NOT uninitialize in that case.
-  bool mShouldUninitialize;
+  bool mShouldUninitialize = false;
 
-  HMODULE mComBaseModule;
-  HMODULE mCoreMessagingModule;
+  HMODULE mComBaseModule = nullptr;
+  HMODULE mCoreMessagingModule = nullptr;
 };
 }  // namespace rx

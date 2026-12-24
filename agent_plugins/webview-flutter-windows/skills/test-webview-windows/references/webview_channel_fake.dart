@@ -2,9 +2,12 @@
 //
 // Copy this file into your project (e.g. test/support/webview_channel_fake.dart).
 // It mirrors the package's real channel contract:
-//   - plugin channel  io.jns.webview.win           (initialize/dispose/...)
-//   - method channel  io.jns.webview.win/<id>      (all controller methods)
-//   - event channel   io.jns.webview.win/<id>/events (native -> Dart events)
+//   - plugin channel  webview_flutter_windows             (initialize, ...)
+//   - method channel  webview_flutter_windows/<id>        (controller methods)
+//   - event channel   webview_flutter_windows/<id>/events (native -> Dart)
+//
+// Versions of the package before 1.4.0 use io.jns.webview.win in place of
+// webview_flutter_windows.
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,14 +43,14 @@ class WebviewChannelFake {
   MockStreamHandlerEventSink? _eventSink;
 
   static const MethodChannel _pluginChannel = MethodChannel(
-    'io.jns.webview.win',
+    'webview_flutter_windows',
   );
 
   TestDefaultBinaryMessenger get _messenger =>
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   MethodChannel get _instanceChannel =>
-      MethodChannel('io.jns.webview.win/$textureId');
+      MethodChannel('webview_flutter_windows/$textureId');
 
   /// Installs all mock handlers. Call before creating/initializing any
   /// [WebviewController].
@@ -75,7 +78,7 @@ class WebviewChannelFake {
     });
 
     _messenger.setMockStreamHandler(
-      EventChannel('io.jns.webview.win/$textureId/events'),
+      EventChannel('webview_flutter_windows/$textureId/events'),
       // Block bodies on purpose: the mock encodes the callback's runtime
       // return value into the listen/cancel reply envelope, and an arrow
       // body would leak the (unencodable) assignment value.

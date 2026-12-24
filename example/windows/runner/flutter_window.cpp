@@ -10,6 +10,7 @@
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "start_faults.h"
 
 namespace {
 
@@ -51,7 +52,7 @@ void OpenSecondWindow(flutter::DartProject project,
 }
 
 // Lets integration_test/multi_window_test.dart open a second window, and lets
-// that window close itself.
+// that window close itself. Also lets the tests make webviews fail to start.
 void RegisterTestChannel(flutter::FlutterEngine* engine, HWND window,
                          const flutter::DartProject& project) {
   flutter::MethodChannel<> channel(
@@ -66,7 +67,7 @@ void RegisterTestChannel(flutter::FlutterEngine* engine, HWND window,
         } else if (call.method_name() == "closeWindow") {
           PostMessage(window, WM_CLOSE, 0, 0);
           result->Success();
-        } else {
+        } else if (!HandleStartFault(call, *result)) {
           result->NotImplemented();
         }
       });

@@ -101,7 +101,8 @@ updating, uninstalling, validation, and maintainer notes:
 **On your development machine**
 
 - Flutter 3.44+ / Dart 3.12+
-- Visual Studio 2022 with the *Desktop development with C++* workload
+- Visual Studio 2022 17.3 or newer with the *Desktop development with C++*
+  workload
 - A Windows 10/11 SDK (installed with the workload by default)
 - Optional: `nuget.exe` in your `PATH` (the build downloads it automatically
   if missing)
@@ -174,7 +175,8 @@ class _BrowserPaneState extends State<BrowserPane> {
 
 `initialize()` completes with an error if the WebView2 Runtime is missing
 (error code `environment_creation_failed`), so wrap it in a `try`/`catch` if
-you want to show a friendly install prompt.
+you want to show a friendly install prompt. The error says what went wrong, see
+[A webview doesn't start](#a-webview-doesnt-start).
 
 WebView2's default context menus are disabled by this package. Opt in before
 starting the navigation that should use them, as shown above. A page may still
@@ -353,6 +355,45 @@ called again - for example with a different `userDataPath` - once all
 controllers are gone; it only throws a `PlatformException` while controllers
 are alive.
 
+## Together with `webview_windows`
+
+An app can contain both packages, for example because another dependency brings
+`webview_windows`. Each package uses its own native plugin, both webviews can be
+on screen at the same time, and the keyboard follows the user's click from one to
+the other.
+
+**Prepare `webview_windows` first.** It has to create the dispatcher queue of the
+UI thread itself, and a thread can only have one. If the app uses this package
+first, `webview_windows` fails with `unsupported_platform` until the app is
+restarted. Add `webview_windows` to your own dependencies and call this at app
+start, before anything of this package, including its `initializeEnvironment()`:
+
+```dart
+import 'package:webview_windows/webview_windows.dart' as webview_windows;
+
+if (Platform.isWindows) {
+  await webview_windows.WebviewController.initializeEnvironment();
+}
+```
+
+If another package already makes this call, let it run first. A second call fails
+with `environment_already_initialized`.
+
+**Different browser arguments need separate folders.** By default both packages
+keep the browser's data in the same folder, and WebView2 accepts only one set of
+options per folder. If you pass `additionalArguments` to only one of them, or
+different ones to each, the webview that opens second fails. In this package the
+error is `webview_creation_failed`. Give this package a folder of its own:
+
+```dart
+await WebviewController.initializeEnvironment(
+  userDataPath: r'C:\path\to\profile',
+  additionalArguments: '--autoplay-policy=no-user-gesture-required',
+);
+```
+
+A new folder starts empty, so users have to log in again.
+
 ## Example app and tests
 
 A complete example (URL bar, loading indicator, DevTools, permission prompts)
@@ -373,7 +414,11 @@ The repository also ships:
 
 - a real-input integration test for the focus behavior
   (`example/integration_test/focus_test.dart`), which needs an interactive
-  Windows session.
+  Windows session,
+- integration tests with several windows and with `webview_windows` in the same
+  app. The
+  [example's README](https://github.com/omar-hanafy/webview_flutter_windows/blob/main/example/README.md)
+  says how to run them.
 
 Tip for your own widget tests: when driving a `WebviewController` under
 `testWidgets`, wrap `initialize()` and `dispose()` in `tester.runAsync(...)`.
@@ -391,17 +436,56 @@ Windows versions older than Windows 10 1809 are not supported.
 
 ## Troubleshooting
 
-- **`unsupported_platform` during initialization.** WebView2 composition
-  requires a Windows UI thread with a dispatcher queue, graphics capture,
-  and a working Direct3D device. The plugin reuses a queue created by the
-  host or another plugin, including `flutter_inappwebview_windows`. When
-  building with version 0.6.0 of that plugin, use Visual Studio 2022 for
-  its legacy C++ coroutine headers.
-- **`initialize()` fails with `environment_creation_failed`**: the WebView2
-  Runtime is missing. Check `WebviewController.getWebViewVersion()` and point
-  the user to the [runtime installer](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).
+### A webview doesn't start
+
+`initialize()` and `initializeEnvironment()` throw a `PlatformException` that
+names the step that failed and the Windows error, for example:
+
+```text
+PlatformException(unsupported_platform, Creating the Direct3D 11 device failed (D3D11CreateDevice: HRESULT 0x887A0004)., {hresult: 2289696772, step: direct3d11}, null)
+```
+
+Please include all of it in a bug report. Your code can rely on `code`,
+`details['step']` and `details['hresult']`, which is an unsigned number, or null
+if Windows gave no error. The message is for people and may change. A failed
+attempt leaves nothing behind, so the next `initialize()` starts from the
+beginning.
+
+| `code` | `step` | What failed |
+| --- | --- | --- |
+| `unsupported_platform` | `windowsRuntime`, `graphicsCapture` | A part of Windows that exists since Windows 10 1809 |
+| | `direct3d11` | The graphics device, which needs no video support, and the software device that replaces it on a computer without one |
+| | `dispatcherQueue`, `compositor` | What the UI thread needs to draw. The plugin uses the dispatcher queue of your app or of another plugin if there is one |
+| `environment_creation_failed` | `environment` | Starting WebView2 |
+| `webview_creation_failed` | `messageWindow`, `controller`, `surface`, `capture` | Creating the webview and connecting it to Flutter |
+
+These errors have a known cause:
+
+| `hresult` | `step` | Cause |
+| --- | --- | --- |
+| `0x80070002` | `environment` | The WebView2 Runtime isn't installed, or `browserExePath` doesn't exist. Check `WebviewController.getWebViewVersion()` and point the user to the [runtime installer](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) |
+| `0x80010106` | `environment` | The main thread of your app is multithreaded. `windows/runner/main.cpp` has to call `CoInitializeEx` with `COINIT_APARTMENTTHREADED`, as in the Flutter template |
+| `0x80080005` | `controller` | WebView2 can't use the user data folder: its drive is missing, it isn't writable, or there is a file with that name |
+| `0x8007139F` | `controller` | Something else already uses the same user data folder with other options, for example [`webview_windows` in the same app](#together-with-webview_windows) |
+| `0x887A0005` | `capture` | The graphics device was removed, see below |
+
+### Other problems
+
+- **A webview stays blank or stops painting.** If Windows can't show the page,
+  the `Webview` widget reports the reason to `FlutterError.onError`, and
+  `setSize()` and `resume()` throw it (code `method_failed`, step `capture`).
+  When the graphics device is removed, for example because its driver was
+  updated, open webviews also stop painting. The widget reports that when its
+  size or position changes the next time. Dispose their controllers and create
+  new ones. If a page is changing when the device is removed, an error inside
+  Windows can end the app.
+- **The build fails next to `flutter_inappwebview_windows` 0.6.0.** Use Visual
+  Studio 2022 for its legacy C++ coroutine headers.
 - **The build cannot download NuGet**: install
   [nuget.exe](https://www.nuget.org/downloads) manually and add it to `PATH`.
+- **`Integrity check for .../nuget.exe failed`**: the message comes from another
+  plugin that found a different version in the shared build folder. Version 1.3.3
+  and older left theirs there. Run `flutter clean` once.
 - **Keyboard input stays in the page after clicking it**: that is by design;
   click any Flutter widget or call `WebviewController.releaseFocus()` to
   return focus to Flutter.

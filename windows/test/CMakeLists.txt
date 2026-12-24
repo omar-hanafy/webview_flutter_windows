@@ -42,9 +42,21 @@ add_executable(webview_windows_unittests
   virtual_key_state_test.cc
   surface_geometry_test.cc
   message_window_test.cc
+  texture_bridge_test.cc
+  webview_platform_test.cc
+  ../graphics_context.cc
+  ../texture_bridge.cc
+  ../webview_platform.cc
   ../util/string_converter.cc
   ../util/cursor_util.cc
+  ../util/direct3d11.interop.cc
   ../util/message_window.cc
+  ../util/rohelper.cc
+)
+
+# webview_platform_test.cc decides which functions these files find.
+set_source_files_properties(../util/direct3d11.interop.cc ../util/rohelper.cc
+  PROPERTIES COMPILE_DEFINITIONS GetProcAddress=TestGetProcAddress
 )
 
 target_compile_features(webview_windows_unittests PRIVATE cxx_std_23)
@@ -61,8 +73,15 @@ target_include_directories(webview_windows_unittests PRIVATE
   "${WIL_PACKAGE_DIR}/include"
 )
 
-target_link_libraries(webview_windows_unittests PRIVATE GTest::gtest_main)
+target_link_libraries(webview_windows_unittests PRIVATE
+  GTest::gtest_main coremessaging runtimeobject
+)
+# TestGetProcAddress inherits the dllimport of the function it stands in for.
+target_link_options(webview_windows_unittests PRIVATE /IGNORE:4217,4286)
 
 include(GoogleTest)
 enable_testing()
 gtest_discover_tests(webview_windows_unittests DISCOVERY_TIMEOUT 60)
+
+# Which plugin a registrant reaches next to webview_windows.
+add_subdirectory(registration)

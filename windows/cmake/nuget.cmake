@@ -9,32 +9,33 @@
 # system is generated. A build-time download is too late: MSBuild evaluates
 # those imports while loading the project, before any custom build step runs.
 
-set(NUGET_URL https://dist.nuget.org/win-x86-commandline/v7.6.0/nuget.exe)
+set(NUGET_VERSION 7.6.0)
 set(NUGET_SHA256 751ee5e79481626a428c1241dc7f94bca2739b32588e669715bc5fb54d8fb8a2)
 
-# Find or download NuGet
+# Find or download NuGet. The download stays in this plugin's own build folder,
+# because other plugins keep another version in the top-level one and stop when
+# they find ours there.
 find_program(NUGET nuget)
 if(NOT NUGET)
-  message(NOTICE "Nuget is not installed.")
-  set(NUGET ${CMAKE_BINARY_DIR}/nuget.exe)
-  if (NOT EXISTS ${NUGET})
-    message(NOTICE "Attempting to download nuget.")
-    file(DOWNLOAD ${NUGET_URL} ${NUGET}
-         EXPECTED_HASH SHA256=${NUGET_SHA256}
-         TLS_VERIFY ON
-         STATUS NUGET_DL_STATUS)
-    list(GET NUGET_DL_STATUS 0 NUGET_DL_CODE)
-    if (NOT NUGET_DL_CODE EQUAL 0)
-      list(GET NUGET_DL_STATUS 1 NUGET_DL_MESSAGE)
-      file(REMOVE ${NUGET})
-      message(FATAL_ERROR "Failed to download nuget: ${NUGET_DL_MESSAGE}")
+  set(NUGET "${CMAKE_CURRENT_BINARY_DIR}/nuget-${NUGET_VERSION}.exe")
+  message(NOTICE "Nuget is not installed. Using ${NUGET}.")
+
+  # Versions up to 1.3.3 left nuget 7.6.0 in the top-level folder. Removing it
+  # once lets an app upgrade without "flutter clean". Where this plugin was never
+  # built before, the file belongs to another plugin.
+  set(_old_nuget "${CMAKE_BINARY_DIR}/nuget.exe")
+  if(EXISTS "${_old_nuget}" AND NOT EXISTS "${NUGET}"
+     AND EXISTS "${CMAKE_CURRENT_BINARY_DIR}/cmake_install.cmake")
+    file(SHA256 "${_old_nuget}" _old_nuget_hash)
+    if(_old_nuget_hash STREQUAL "751ee5e79481626a428c1241dc7f94bca2739b32588e669715bc5fb54d8fb8a2")
+      file(REMOVE "${_old_nuget}")
     endif()
   endif()
 
-  file(SHA256 ${NUGET} NUGET_DL_HASH)
-  if (NOT NUGET_DL_HASH STREQUAL NUGET_SHA256)
-    message(FATAL_ERROR "Integrity check for ${NUGET} failed.")
-  endif()
+  # Skips the download when the file is there and replaces a damaged one.
+  file(DOWNLOAD "https://dist.nuget.org/win-x86-commandline/v${NUGET_VERSION}/nuget.exe" "${NUGET}"
+       EXPECTED_HASH SHA256=${NUGET_SHA256}
+       TLS_VERIFY ON)
 endif()
 
 # Return the installed package root in OUT_DIR. Sibling Flutter plugins can

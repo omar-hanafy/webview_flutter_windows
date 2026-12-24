@@ -159,7 +159,7 @@ PointerButton _getButton(int value) {
   }
 }
 
-const String _pluginChannelPrefix = 'io.jns.webview.win';
+const String _pluginChannelPrefix = 'webview_flutter_windows';
 const MethodChannel _pluginChannel = MethodChannel(_pluginChannelPrefix);
 
 /// The state of a [WebviewController], exposed through
@@ -206,7 +206,8 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// be called again - with a different configuration - once every
   /// controller has been disposed.
   ///
-  /// Throws [PlatformException] if any controller is currently alive.
+  /// Throws a [PlatformException] if any controller is currently alive, or if
+  /// WebView2 does not start. [initialize] describes the second case.
   static Future<void> initializeEnvironment({
     String? userDataPath,
     String? browserExePath,
@@ -234,6 +235,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// This is invoked automatically whenever the user clicks outside of any
   /// [Webview] while a webview holds native focus. Calling it manually is
   /// only needed when moving focus away from the webview programmatically.
+  ///
+  /// Focus that is already in another window, for example in the webview of
+  /// another plugin, stays there.
   static Future<void> releaseFocus() async {
     try {
       await _pluginChannel.invokeMethod('reclaimFocus');
@@ -362,7 +366,23 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// Safe to call multiple times: concurrent calls join the in-flight
   /// initialization and calling it on an initialized controller is a no-op.
   /// If initialization fails, the returned future completes with the error
-  /// (typically a [PlatformException]) and a later retry is allowed.
+  /// and a later call starts from the beginning.
+  ///
+  /// The error is typically a [PlatformException] with one of these codes:
+  ///
+  /// - `unsupported_platform`: a part of Windows that every webview needs is
+  ///   missing or does not work.
+  /// - `environment_creation_failed`: WebView2 does not start, for example
+  ///   because its runtime is not installed.
+  /// - `webview_creation_failed`: WebView2 cannot create the webview, for
+  ///   example because the user data folder is not writable.
+  ///
+  /// [PlatformException.details] is then a map with the `step` that failed,
+  /// such as `direct3d11`, and the `hresult`, which is the Windows error as an
+  /// unsigned integer, or `null` if there was none.
+  /// [PlatformException.message] says the same in words, which may change.
+  /// The [README](https://github.com/omar-hanafy/webview_flutter_windows#a-webview-doesnt-start)
+  /// lists all steps and the common errors.
   ///
   /// Throws a [StateError] if the controller has been disposed.
   Future<void> initialize() {
@@ -856,6 +876,11 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   }
 
   /// Resumes a webview suspended with [suspend].
+  ///
+  /// Throws a [PlatformException] with the code `method_failed` if the page
+  /// cannot be shown, for example because the graphics device was removed when
+  /// its driver was updated. Its details are those of [initialize]. A new
+  /// controller gets a new graphics device.
   Future<void> resume() async {
     if (_isDisposed) {
       return;
@@ -989,6 +1014,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// ignore [offset], or when embedding the controller's texture with your
   /// own widget, in which case [offset] must track where the texture is
   /// painted.
+  ///
+  /// Throws a [PlatformException] with the code `method_failed` if the page
+  /// cannot be shown, for the same reasons as [resume].
   Future<void> setSize(
     Size size, {
     double scaleFactor = 1.0,
@@ -1018,6 +1046,12 @@ class WebviewController extends ValueNotifier<WebviewValue> {
 /// [WebviewController.setSize]). WebView2 anchors `<select>` dropdowns,
 /// autofill bubbles, context menus and permission prompts to that geometry,
 /// so they stay aligned wherever the widget is placed, scrolled or animated.
+///
+/// If the page cannot be shown, the widget stays blank and reports the reason
+/// to [FlutterError.onError]. If the graphics device is removed while the page
+/// is shown, the widget stops painting and reports that when its size or
+/// position changes the next time. If the page is changing at that moment, an
+/// error inside Windows can end the app.
 class Webview extends StatefulWidget {
   /// The controller backing this webview.
   final WebviewController controller;
@@ -1079,6 +1113,10 @@ class _WebviewState extends State<Webview> {
   /// The geometry last handed to [WebviewController.setSize]. Frames that
   /// leave it unchanged cost one comparison and no channel traffic.
   _SurfaceGeometry? _reportedGeometry;
+
+  /// The controller that was reported because its webview stays blank. This
+  /// happens once, not with every change of the geometry.
+  WebviewController? _reportedBlank;
   bool _geometryCheckScheduled = false;
 
   @override
@@ -1256,14 +1294,32 @@ class _WebviewState extends State<Webview> {
     // Reports issued before the controller is ready queue up on [ready] and
     // are delivered in order once it completes, so the newest one wins.
     await _controller.ready;
-    if (!mounted || !_controller.value.isInitialized) {
+    final controller = _controller;
+    if (!mounted || !controller.value.isInitialized) {
       return;
     }
-    await _controller.setSize(
-      geometry.size,
-      scaleFactor: geometry.scaleFactor,
-      offset: geometry.offset,
-    );
+    try {
+      await controller.setSize(
+        geometry.size,
+        scaleFactor: geometry.scaleFactor,
+        offset: geometry.offset,
+      );
+      _reportedBlank = null;
+    } on PlatformException catch (exception, stack) {
+      if (identical(_reportedBlank, controller)) {
+        return;
+      }
+      _reportedBlank = controller;
+      // Nobody awaits this call, and without it the webview stays blank.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: exception,
+          stack: stack,
+          library: 'webview_flutter_windows',
+          context: ErrorDescription('while showing a webview'),
+        ),
+      );
+    }
   }
 
   @override
