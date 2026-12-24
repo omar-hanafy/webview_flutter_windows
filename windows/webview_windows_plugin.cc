@@ -219,7 +219,15 @@ void WebviewFlutterWindowsPlugin::HandleMethodCall(
     // a webview holds native focus, restoring Flutter's keyboard handling
     // without a window activation round trip.
     auto view_hwnd = GetFlutterViewHwnd();
-    if (view_hwnd) {
+    // Focus that is already under another window stays there. The user has just
+    // clicked into that window, for example into the webview of another plugin,
+    // and taking the focus back would send their typing to Flutter. Our own
+    // webviews are children of the Flutter view.
+    const HWND focused = GetFocus();
+    const bool elsewhere =
+        focused &&
+        GetAncestor(focused, GA_ROOT) != GetAncestor(view_hwnd, GA_ROOT);
+    if (view_hwnd && !elsewhere) {
       SetFocus(view_hwnd);
     }
     return result->Success(flutter::EncodableValue(view_hwnd != nullptr));

@@ -234,6 +234,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// This is invoked automatically whenever the user clicks outside of any
   /// [Webview] while a webview holds native focus. Calling it manually is
   /// only needed when moving focus away from the webview programmatically.
+  ///
+  /// Focus that is already in another window, for example in the webview of
+  /// another plugin, stays there.
   static Future<void> releaseFocus() async {
     try {
       await _pluginChannel.invokeMethod('reclaimFocus');
