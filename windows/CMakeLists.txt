@@ -40,6 +40,7 @@ set(PLUGIN_SOURCES
   "graphics_context.cc"
   "util/cursor_util.cc"
   "util/direct3d11.interop.cc"
+  "util/message_window.cc"
   "util/rohelper.cc"
   "util/string_converter.cc"
 )

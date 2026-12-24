@@ -11,6 +11,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "util/message_window.h"
 #include "util/string_converter.h"
 #include "webview_bridge.h"
 #include "webview_host.h"
@@ -76,7 +77,6 @@ class WebviewWindowsPlugin : public flutter::Plugin {
   // still runs on the host.
   int pending_creations_ = 0;
 
-  WNDCLASS window_class_ = {};
   // Registration id of the top-level window proc delegate that forwards
   // window moves to the live webviews.
   int window_proc_id_ = -1;
@@ -120,11 +120,6 @@ WebviewWindowsPlugin::WebviewWindowsPlugin(
     : registrar_(registrar),
       textures_(registrar->texture_registrar()),
       messenger_(registrar->messenger()) {
-  window_class_.lpszClassName = L"FlutterWebviewMessage";
-  window_class_.lpfnWndProc = &DefWindowProc;
-  window_class_.hInstance = GetModuleHandle(nullptr);
-  RegisterClass(&window_class_);
-
   // WebView2 caches the parent window's screen position, so an open dialog or
   // popup stays where the window was when it opened until it is told the
   // window moved.
@@ -146,7 +141,6 @@ WebviewWindowsPlugin::~WebviewWindowsPlugin() {
     registrar_->UnregisterTopLevelWindowProcDelegate(window_proc_id_);
   }
   instances_.clear();
-  UnregisterClass(window_class_.lpszClassName, nullptr);
 }
 
 void WebviewWindowsPlugin::HandleMethodCall(
@@ -269,6 +263,15 @@ void WebviewWindowsPlugin::CreateWebviewInstance(
                          "The platform is not supported");
   }
 
+  // Created before the environment, so a failure here leaves nothing to undo.
+  auto message_window = util::CreateMessageWindow();
+  if (!message_window) {
+    const auto error = GetLastError();
+    return result->Error(
+        kErrorCodeWebviewCreationFailed,
+        std::format("Creating the message window failed (error {}).", error));
+  }
+
   if (!webview_host_) {
     // Recreate the environment from the stored options so a webview created
     // after the previous environment was released behaves identically.
@@ -283,15 +286,11 @@ void WebviewWindowsPlugin::CreateWebviewInstance(
     }
   }
 
-  auto hwnd =
-      CreateWindowEx(0, window_class_.lpszClassName, L"", 0, 0, 0, 0, 0,
-                     HWND_MESSAGE, nullptr, window_class_.hInstance, nullptr);
-
   std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>
       shared_result = std::move(result);
   ++pending_creations_;
   webview_host_->CreateWebview(
-      hwnd, GetFlutterViewHwnd(), true, true,
+      message_window.release(), GetFlutterViewHwnd(), true, true,
       [shared_result, this](std::unique_ptr<Webview> webview,
                             std::unique_ptr<WebviewCreationError> error) {
         --pending_creations_;

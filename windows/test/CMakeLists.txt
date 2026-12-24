@@ -41,8 +41,10 @@ add_executable(webview_windows_unittests
   cursor_util_test.cc
   virtual_key_state_test.cc
   surface_geometry_test.cc
+  message_window_test.cc
   ../util/string_converter.cc
   ../util/cursor_util.cc
+  ../util/message_window.cc
 )
 
 target_compile_features(webview_windows_unittests PRIVATE cxx_std_23)
