@@ -57,6 +57,11 @@ void main() {
     await page.close();
   });
 
+  testWidgets('paints without a hardware device', (tester) async {
+    await _runner.invokeMethod<void>('failHardwareDirect3D', _unsupported);
+    await _expectStarts(tester);
+  });
+
   testWidgets('says why the environment failed, then starts', (tester) async {
     await expectLater(
       WebviewController.initializeEnvironment(browserExePath: r'C:\missing'),

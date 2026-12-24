@@ -260,3 +260,9 @@ TEST_F(WebviewPlatformTest, UsesTheQueueOfAnotherPlugin) {
   other = nullptr;
   EXPECT_TRUE((*platform)->graphics_context()->CreateCompositor());
 }
+
+TEST_F(WebviewPlatformTest, UsesASoftwareDeviceWithoutHardware) {
+  g_hardware_device = DXGI_ERROR_UNSUPPORTED;
+  const auto platform = WebviewPlatform::Create();
+  ASSERT_TRUE(platform) << platform.error().message();
+}
