@@ -19,6 +19,12 @@ class WebviewBridge {
                 std::unique_ptr<Webview> webview);
   ~WebviewBridge();
 
+  // Stops handling method calls. The plugin calls this when Dart disposes the
+  // webview. The destructor must not do it: an engine that closes detaches its
+  // messenger before it destroys its plugins, and using the messenger after
+  // that crashes.
+  void StopHandlingMethodCalls();
+
   TextureBridge* texture_bridge() const { return texture_bridge_.get(); }
 
   int64_t texture_id() const { return texture_id_; }
@@ -28,8 +34,10 @@ class WebviewBridge {
   void NotifyParentWindowMoved() { webview_->NotifyParentWindowMoved(); }
 
  private:
-  std::unique_ptr<flutter::TextureVariant> flutter_texture_;
-  std::unique_ptr<TextureBridge> texture_bridge_;
+  // Shared with Flutter's raster thread, which may still be drawing the texture
+  // when this object is destroyed.
+  std::shared_ptr<flutter::TextureVariant> flutter_texture_;
+  std::shared_ptr<TextureBridge> texture_bridge_;
   std::unique_ptr<Webview> webview_;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> event_sink_;
   std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>>

@@ -11,7 +11,7 @@
 using namespace Microsoft::WRL;
 
 // static
-std::unique_ptr<WebviewHost> WebviewHost::Create(
+std::shared_ptr<WebviewHost> WebviewHost::Create(
     WebviewPlatform* platform, std::optional<std::wstring> user_data_directory,
     std::optional<std::wstring> browser_exe_path,
     std::optional<std::string> arguments) {
@@ -49,7 +49,7 @@ std::unique_ptr<WebviewHost> WebviewHost::Create(
     if (SUCCEEDED(result) && env) {
       auto webview_env3 = env.try_query<ICoreWebView2Environment3>();
       if (webview_env3) {
-        return std::unique_ptr<WebviewHost>(
+        return std::shared_ptr<WebviewHost>(
             new WebviewHost(platform, std::move(webview_env3)));
       }
     }
@@ -68,13 +68,14 @@ void WebviewHost::CreateWebview(HWND hwnd, HWND flutter_view_hwnd,
                                 bool offscreen_only, bool owns_window,
                                 WebviewCreationCallback callback) {
   CreateWebViewCompositionController(
-      hwnd, [=, self = this](
+      hwnd, [=, weak_self = weak_from_this()](
                 wil::com_ptr<ICoreWebView2CompositionController> controller,
                 std::unique_ptr<WebviewCreationError> error) {
-        if (controller) {
-          std::unique_ptr<Webview> webview(
-              new Webview(std::move(controller), self, hwnd, flutter_view_hwnd,
-                          owns_window, offscreen_only));
+        const auto self = weak_self.lock();
+        if (self && controller) {
+          std::unique_ptr<Webview> webview(new Webview(
+              std::move(controller), self.get(), hwnd, flutter_view_hwnd,
+              owns_window, offscreen_only));
           if (webview->IsValid()) {
             callback(std::move(webview), nullptr);
           } else {
@@ -85,7 +86,21 @@ void WebviewHost::CreateWebview(HWND hwnd, HWND flutter_view_hwnd,
             callback(nullptr, WebviewCreationError::create(
                                   E_FAIL, "Webview initialization failed."));
           }
-        } else {
+          return;
+        }
+
+        // No webview took over the window.
+        if (controller) {
+          if (auto base = controller.try_query<ICoreWebView2Controller>()) {
+            base->Close();
+          }
+        }
+        if (owns_window) {
+          DestroyWindow(hwnd);
+        }
+        // Without the host, the engine closed during the creation, and the
+        // plugin that waits for the callback is gone too.
+        if (self) {
           callback(nullptr, std::move(error));
         }
       });
