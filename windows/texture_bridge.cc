@@ -46,8 +46,15 @@ void TextureBridge::Close() {
 
 StartResult<void> TextureBridge::Start() {
   const std::lock_guard<std::mutex> lock(mutex_);
-  if (is_running_ || !capture_item_) {
+  if (!capture_item_) {
     return {};
+  }
+  if (is_running_) {
+    if (!graphics_context_->IsDeviceRemoved()) {
+      return {};
+    }
+    // No frame will arrive any more. Starting again fails and says why.
+    StopInternal();
   }
 
   ABI::Windows::Graphics::SizeInt32 size;

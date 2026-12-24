@@ -36,6 +36,9 @@ void TextureBridgeGpu::ProcessFrame(
   const auto height = desc.Height;
 
   EnsureSurface(width, height);
+  if (!surface_) {
+    return;
+  }
 
   auto device_context = graphics_context_->d3d_device_context();
 
@@ -96,11 +99,13 @@ TextureBridgeGpu::GetSurfaceDescriptor(size_t width, size_t height) {
     ProcessFrame(last_frame_);
   }
 
-  if (surface_) {
-    // Gets released in the SurfaceDescriptor's release callback.
-    surface_->AddRef();
+  // There was no frame yet, or no texture could be created for it.
+  if (!surface_) {
+    return nullptr;
   }
 
+  // Gets released in the SurfaceDescriptor's release callback.
+  surface_->AddRef();
   return &surface_descriptor_;
 }
 

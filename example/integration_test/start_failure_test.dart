@@ -33,13 +33,15 @@ void main() {
     await _runner.invokeMethod<void>('failDirect3D', _unsupported);
     await expectLater(
       WebviewController().initialize(),
-      _throwsStartError(
-        code: 'unsupported_platform',
-        message:
-            'Creating the Direct3D 11 device failed '
-            '(D3D11CreateDevice: HRESULT 0x887A0004).',
-        step: 'direct3d11',
-        hresult: _unsupported,
+      throwsA(
+        _isStartError(
+          code: 'unsupported_platform',
+          message:
+              'Creating the Direct3D 11 device failed '
+              '(D3D11CreateDevice: HRESULT 0x887A0004).',
+          step: 'direct3d11',
+          hresult: _unsupported,
+        ),
       ),
     );
   });
@@ -65,13 +67,15 @@ void main() {
   testWidgets('says why the environment failed, then starts', (tester) async {
     await expectLater(
       WebviewController.initializeEnvironment(browserExePath: r'C:\missing'),
-      _throwsStartError(
-        code: 'environment_creation_failed',
-        message:
-            'Creating the WebView2 environment failed '
-            '(CreateCoreWebView2EnvironmentWithOptions: HRESULT 0x80070002).',
-        step: 'environment',
-        hresult: 0x80070002, // ERROR_FILE_NOT_FOUND
+      throwsA(
+        _isStartError(
+          code: 'environment_creation_failed',
+          message:
+              'Creating the WebView2 environment failed '
+              '(CreateCoreWebView2EnvironmentWithOptions: HRESULT 0x80070002).',
+          step: 'environment',
+          hresult: 0x80070002, // ERROR_FILE_NOT_FOUND
+        ),
       ),
     );
 
@@ -96,17 +100,50 @@ void main() {
       final first = WebviewController();
       await first.initialize();
       await _runner.invokeMethod<void>('removeDevice');
-      await expectLater(
-        first.resume(),
-        _throwsStartError(
-          code: 'method_failed',
-          message:
-              'Capturing the webview failed '
-              '(Direct3D11CaptureFramePool::Create: HRESULT 0x887A0005).',
-          step: 'capture',
-          hresult: _deviceRemoved,
-        ),
+      await expectLater(first.resume(), throwsA(_captureFailed));
+
+      await _expectStarts(tester);
+      await first.dispose();
+    });
+
+    testWidgets('with a webview running, which says why it stopped', (
+      tester,
+    ) async {
+      const size = Size(640, 480);
+      await _runner.invokeMethod<void>('useRemovableDevice');
+      final first = WebviewController();
+      await first.initialize();
+      await first.setSize(size);
+      await _runner.invokeMethod<void>('removeDevice');
+      await expectLater(first.setSize(size), throwsA(_captureFailed));
+      await expectLater(first.resume(), throwsA(_captureFailed));
+
+      await _expectStarts(tester);
+      await first.dispose();
+    });
+
+    testWidgets('with a webview running that nobody has shown yet', (
+      tester,
+    ) async {
+      await _runner.invokeMethod<void>('useRemovableDevice');
+      final first = WebviewController();
+      await first.initialize();
+      await first.setSize(const Size(640, 480));
+      final loaded = first.loadingState.firstWhere(
+        (state) => state == LoadingState.navigationCompleted,
       );
+      await first.loadStringContent('<body style="background: red"></body>');
+      await loaded.timeout(const Duration(seconds: 30));
+      await _runner.invokeMethod<void>('removeDevice');
+
+      // Now Flutter asks for the first picture.
+      await tester.pumpWidget(Webview(first));
+      Object? reported;
+      await waitUntil(() async {
+        await tester.pump();
+        return (reported ??= tester.takeException()) != null;
+      }, () => 'The widget did not report that its webview stays blank.');
+      expect(reported, _captureFailed);
 
       await _expectStarts(tester);
       await first.dispose();
@@ -154,14 +191,21 @@ Future<void> _expectStarts(WidgetTester tester) async {
   await page.close();
 }
 
-Matcher _throwsStartError({
+final _captureFailed = _isStartError(
+  code: 'method_failed',
+  message:
+      'Capturing the webview failed '
+      '(Direct3D11CaptureFramePool::Create: HRESULT 0x887A0005).',
+  step: 'capture',
+  hresult: _deviceRemoved,
+);
+
+Matcher _isStartError({
   required String code,
   required String message,
   required String step,
   required int hresult,
-}) => throwsA(
-  isA<PlatformException>()
-      .having((e) => e.code, 'code', code)
-      .having((e) => e.message, 'message', message)
-      .having((e) => e.details, 'details', {'step': step, 'hresult': hresult}),
-);
+}) => isA<PlatformException>()
+    .having((e) => e.code, 'code', code)
+    .having((e) => e.message, 'message', message)
+    .having((e) => e.details, 'details', {'step': step, 'hresult': hresult});

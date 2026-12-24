@@ -1045,7 +1045,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
 /// so they stay aligned wherever the widget is placed, scrolled or animated.
 ///
 /// If the page cannot be shown, the widget stays blank and reports the reason
-/// to [FlutterError.onError].
+/// to [FlutterError.onError]. If the graphics device is removed while the page
+/// is shown, the widget stops painting and reports that when its size or
+/// position changes the next time.
 class Webview extends StatefulWidget {
   /// The controller backing this webview.
   final WebviewController controller;

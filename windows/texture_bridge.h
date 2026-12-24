@@ -25,7 +25,8 @@ class TextureBridge {
 
   virtual ~TextureBridge();
 
-  // Starts capturing, or does nothing if that already happens.
+  // Starts capturing, or does nothing if that already happens. Fails if the
+  // graphics device was removed, also when a capture was running on it.
   [[nodiscard]] StartResult<void> Start();
   void Stop();
 

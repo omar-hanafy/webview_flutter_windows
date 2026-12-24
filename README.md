@@ -432,8 +432,9 @@ These errors have a known cause:
   the `Webview` widget reports the reason to `FlutterError.onError`, and
   `setSize()` and `resume()` throw it (code `method_failed`, step `capture`).
   When the graphics device is removed, for example because its driver was
-  updated, open webviews also stop painting. Dispose their controllers and
-  create new ones.
+  updated, open webviews also stop painting. The widget reports that when its
+  size or position changes the next time. Dispose their controllers and create
+  new ones.
 - **The build fails next to `flutter_inappwebview_windows` 0.6.0.** Use Visual
   Studio 2022 for its legacy C++ coroutine headers.
 - **The build cannot download NuGet**: install
