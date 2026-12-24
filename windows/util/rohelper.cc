@@ -38,8 +38,7 @@
 
 #include "rohelper.h"
 
-#include <windows.foundation.metadata.h>
-#include <wrl.h>
+#include <cwchar>
 
 namespace rx {
 template <typename T>
@@ -51,26 +50,13 @@ bool AssignProcAddress(HMODULE comBaseModule, const char* name, T*& outProc) {
 RoHelper::RoHelper(RO_INIT_TYPE init_type)
     : mFpWindowsCreateStringReference(nullptr),
       mFpGetActivationFactory(nullptr),
-      mFpWindowsCompareStringOrdinal(nullptr),
       mFpCreateDispatcherQueueController(nullptr),
-      mFpWindowsDeleteString(nullptr),
       mFpRoInitialize(nullptr),
       mFpRoUninitialize(nullptr),
       mWinRtAvailable(false),
       mShouldUninitialize(false),
       mComBaseModule(nullptr),
       mCoreMessagingModule(nullptr) {
-#ifdef WINUWP
-  mFpWindowsCreateStringReference = &::WindowsCreateStringReference;
-  mFpRoInitialize = &::RoInitialize;
-  mFpRoUninitialize = &::RoUninitialize;
-  mFpWindowsDeleteString = &::WindowsDeleteString;
-  mFpGetActivationFactory = &::RoGetActivationFactory;
-  mFpWindowsCompareStringOrdinal = &::WindowsCompareStringOrdinal;
-  mFpCreateDispatcherQueueController = &::CreateDispatcherQueueController;
-  mWinRtAvailable = true;
-#else
-
   mComBaseModule = LoadLibraryA("ComBase.dll");
 
   if (mComBaseModule == nullptr) {
@@ -84,16 +70,6 @@ RoHelper::RoHelper(RO_INIT_TYPE init_type)
 
   if (!AssignProcAddress(mComBaseModule, "RoGetActivationFactory",
                          mFpGetActivationFactory)) {
-    return;
-  }
-
-  if (!AssignProcAddress(mComBaseModule, "WindowsCompareStringOrdinal",
-                         mFpWindowsCompareStringOrdinal)) {
-    return;
-  }
-
-  if (!AssignProcAddress(mComBaseModule, "WindowsDeleteString",
-                         mFpWindowsDeleteString)) {
     return;
   }
 
@@ -117,7 +93,7 @@ RoHelper::RoHelper(RO_INIT_TYPE init_type)
     return;
   }
 
-  auto result = RoInitialize(init_type);
+  auto result = mFpRoInitialize(init_type);
 
   if (SUCCEEDED(result) || result == RPC_E_CHANGED_MODE) {
     mWinRtAvailable = true;
@@ -125,13 +101,11 @@ RoHelper::RoHelper(RO_INIT_TYPE init_type)
   // Only S_OK/S_FALSE add an apartment reference that we must release.
   // RPC_E_CHANGED_MODE leaves WinRT usable but takes no reference.
   mShouldUninitialize = SUCCEEDED(result);
-#endif
 }
 
 RoHelper::~RoHelper() {
-#ifndef WINUWP
   if (mShouldUninitialize) {
-    RoUninitialize();
+    mFpRoUninitialize();
   }
 
   if (mCoreMessagingModule != nullptr) {
@@ -143,84 +117,20 @@ RoHelper::~RoHelper() {
     FreeLibrary(mComBaseModule);
     mComBaseModule = nullptr;
   }
-#endif
 }
 
 bool RoHelper::WinRtAvailable() const { return mWinRtAvailable; }
 
-bool RoHelper::SupportedWindowsRelease() {
-  if (!mWinRtAvailable) {
-    return false;
-  }
-
-  HSTRING className, contractName;
-  HSTRING_HEADER classNameHeader, contractNameHeader;
-  boolean isSupported = false;
-
-  HRESULT hr = GetStringReference(
-      RuntimeClass_Windows_Foundation_Metadata_ApiInformation, &className,
-      &classNameHeader);
-
-  if (FAILED(hr)) {
-    return !!isSupported;
-  }
-
-  Microsoft::WRL::ComPtr<
-      ABI::Windows::Foundation::Metadata::IApiInformationStatics>
-      api;
-
-  hr = GetActivationFactory(
-      className,
-      __uuidof(ABI::Windows::Foundation::Metadata::IApiInformationStatics),
-      &api);
-
-  if (FAILED(hr)) {
-    return !!isSupported;
-  }
-
-  hr = GetStringReference(L"Windows.Foundation.UniversalApiContract",
-                          &contractName, &contractNameHeader);
-  if (FAILED(hr)) {
-    return !!isSupported;
-  }
-
-  api->IsApiContractPresentByMajor(contractName, 6, &isSupported);
-
-  return !!isSupported;
-}
-
-HRESULT RoHelper::GetStringReference(PCWSTR source, HSTRING* act,
-                                     HSTRING_HEADER* header) {
+HRESULT RoHelper::GetActivationFactory(PCWSTR className, const IID& interfaceId,
+                                       void** factory) {
   if (!mWinRtAvailable) {
     return E_FAIL;
   }
-
-  const wchar_t* str = static_cast<const wchar_t*>(source);
-
-  unsigned int length;
-  HRESULT hr = SizeTToUInt32(::wcslen(str), &length);
-  if (FAILED(hr)) {
-    return hr;
-  }
-
-  return mFpWindowsCreateStringReference(source, length, header, act);
-}
-
-HRESULT RoHelper::GetActivationFactory(const HSTRING act,
-                                       const IID& interfaceId, void** fac) {
-  if (!mWinRtAvailable) {
-    return E_FAIL;
-  }
-  auto hr = mFpGetActivationFactory(act, interfaceId, fac);
-  return hr;
-}
-
-HRESULT RoHelper::WindowsCompareStringOrdinal(HSTRING one, HSTRING two,
-                                              int* result) {
-  if (!mWinRtAvailable) {
-    return E_FAIL;
-  }
-  return mFpWindowsCompareStringOrdinal(one, two, result);
+  HSTRING name;
+  HSTRING_HEADER header;
+  const HRESULT hr = mFpWindowsCreateStringReference(
+      className, static_cast<UINT32>(wcslen(className)), &header, &name);
+  return FAILED(hr) ? hr : mFpGetActivationFactory(name, interfaceId, factory);
 }
 
 HRESULT RoHelper::CreateDispatcherQueueController(
@@ -233,16 +143,4 @@ HRESULT RoHelper::CreateDispatcherQueueController(
   return mFpCreateDispatcherQueueController(options, dispatcherQueueController);
 }
 
-HRESULT RoHelper::WindowsDeleteString(HSTRING one) {
-  if (!mWinRtAvailable) {
-    return E_FAIL;
-  }
-  return mFpWindowsDeleteString(one);
-}
-
-HRESULT RoHelper::RoInitialize(RO_INIT_TYPE type) {
-  return mFpRoInitialize(type);
-}
-
-void RoHelper::RoUninitialize() { mFpRoUninitialize(); }
 }  // namespace rx

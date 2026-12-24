@@ -48,19 +48,12 @@ class RoHelper {
   RoHelper(RO_INIT_TYPE init_type);
   ~RoHelper();
   bool WinRtAvailable() const;
-  bool SupportedWindowsRelease();
-  HRESULT GetStringReference(PCWSTR source, HSTRING* act,
-                             HSTRING_HEADER* header);
-  HRESULT GetActivationFactory(const HSTRING act, const IID& interfaceId,
-                               void** fac);
-  HRESULT WindowsCompareStringOrdinal(HSTRING one, HSTRING two, int* result);
+  HRESULT GetActivationFactory(PCWSTR className, const IID& interfaceId,
+                               void** factory);
   HRESULT CreateDispatcherQueueController(
       DispatcherQueueOptions options,
       ABI::Windows::System::IDispatcherQueueController**
           dispatcherQueueController);
-  HRESULT WindowsDeleteString(HSTRING one);
-  HRESULT RoInitialize(RO_INIT_TYPE type);
-  void RoUninitialize();
 
  private:
   using WindowsCreateStringReference_ = HRESULT __stdcall(PCWSTR, UINT32,
@@ -68,11 +61,6 @@ class RoHelper {
                                                           HSTRING*);
 
   using GetActivationFactory_ = HRESULT __stdcall(HSTRING, REFIID, void**);
-
-  using WindowsCompareStringOrginal_ = HRESULT __stdcall(HSTRING, HSTRING,
-                                                         int*);
-
-  using WindowsDeleteString_ = HRESULT __stdcall(HSTRING);
 
   using CreateDispatcherQueueController_ =
       HRESULT __stdcall(DispatcherQueueOptions,
@@ -83,9 +71,7 @@ class RoHelper {
 
   WindowsCreateStringReference_* mFpWindowsCreateStringReference;
   GetActivationFactory_* mFpGetActivationFactory;
-  WindowsCompareStringOrginal_* mFpWindowsCompareStringOrdinal;
   CreateDispatcherQueueController_* mFpCreateDispatcherQueueController;
-  WindowsDeleteString_* mFpWindowsDeleteString;
   RoInitialize_* mFpRoInitialize;
   RoUninitialize_* mFpRoUninitialize;
 

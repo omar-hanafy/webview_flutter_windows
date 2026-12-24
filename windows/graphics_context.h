@@ -33,12 +33,6 @@ class GraphicsContext {
       ABI::Windows::Graphics::DirectX::DirectXPixelFormat pixelFormat,
       INT32 numberOfBuffers, ABI::Windows::Graphics::SizeInt32 size) const;
 
-  winrt::com_ptr<ABI::Windows::Graphics::Capture::IDirect3D11CaptureFramePool>
-  CreateFreeThreadedCaptureFramePool(
-      ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice* device,
-      ABI::Windows::Graphics::DirectX::DirectXPixelFormat pixelFormat,
-      INT32 numberOfBuffers, ABI::Windows::Graphics::SizeInt32 size) const;
-
  private:
   bool valid_ = false;
   rx::RoHelper* rohelper_;

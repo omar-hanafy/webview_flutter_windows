@@ -30,14 +30,11 @@ WebviewPlatform::WebviewPlatform()
 }
 
 bool WebviewPlatform::EnsureDispatcherQueue() {
-  HSTRING class_name;
-  HSTRING_HEADER header;
   winrt::com_ptr<ABI::Windows::System::IDispatcherQueueStatics> statics;
   winrt::com_ptr<ABI::Windows::System::IDispatcherQueue> queue;
-  if (FAILED(rohelper_->GetStringReference(
-          RuntimeClass_Windows_System_DispatcherQueue, &class_name, &header)) ||
-      FAILED(rohelper_->GetActivationFactory(
-          class_name, __uuidof(ABI::Windows::System::IDispatcherQueueStatics),
+  if (FAILED(rohelper_->GetActivationFactory(
+          RuntimeClass_Windows_System_DispatcherQueue,
+          __uuidof(ABI::Windows::System::IDispatcherQueueStatics),
           statics.put_void())) ||
       FAILED(statics->GetForCurrentThread(queue.put()))) {
     return false;
@@ -55,20 +52,11 @@ bool WebviewPlatform::EnsureDispatcherQueue() {
 }
 
 bool WebviewPlatform::IsGraphicsCaptureSessionSupported() {
-  HSTRING className;
-  HSTRING_HEADER classNameHeader;
-
-  if (FAILED(rohelper_->GetStringReference(
-          RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureSession,
-          &className, &classNameHeader))) {
-    return false;
-  }
-
   winrt::com_ptr<
       ABI::Windows::Graphics::Capture::IGraphicsCaptureSessionStatics>
       capture_session_statics;
   if (FAILED(rohelper_->GetActivationFactory(
-          className,
+          RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureSession,
           __uuidof(
               ABI::Windows::Graphics::Capture::IGraphicsCaptureSessionStatics),
           capture_session_statics.put_void()))) {
