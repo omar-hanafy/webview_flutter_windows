@@ -15,7 +15,8 @@
   webview was closed, after Windows removed the graphics device, or after
   another plugin shut down the dispatcher queue of the UI thread
   ([#25](https://github.com/omar-hanafy/webview_flutter_windows/issues/25),
-  [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+  [#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27),
+  [#29](https://github.com/omar-hanafy/webview_flutter_windows/pull/29)).
 * Webviews no longer need a graphics driver with video support, and on a
   computer without a Direct3D 11 driver they use the software device of
   Windows. Both failed with `unsupported_platform`
@@ -29,7 +30,8 @@
   end the app. After an update or a crash of the graphics driver, Flutter's own
   window usually stays blank as well, and only a restart of the app helps
   ([flutter/flutter#198615](https://github.com/flutter/flutter/issues/198615))
-  ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
+  ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27),
+  [#29](https://github.com/omar-hanafy/webview_flutter_windows/pull/29)).
 * Fix nine system handles that every webview and every `resume()` left open
   ([#27](https://github.com/omar-hanafy/webview_flutter_windows/pull/27)).
 * Fix the webviews of `webview_windows` staying blank in an app that contains
