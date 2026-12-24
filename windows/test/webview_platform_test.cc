@@ -19,8 +19,10 @@ namespace {
 
 // Takes the place of what GetProcAddress finds. Null for a missing function.
 std::map<std::string, void*> g_functions;
-// What creating a hardware device returns, and what a software device does.
+// What creating a hardware device returns, what it returns with video support,
+// and what a software device does.
 HRESULT g_hardware_device = S_OK;
+HRESULT g_video_device = S_OK;
 HRESULT g_software_device = S_OK;
 // A class that this version of Windows does not have.
 std::wstring_view g_missing_class;
@@ -77,7 +79,7 @@ void RemoveClass(std::wstring_view name) {
 
 void RepairWindows() {
   g_functions.clear();
-  g_hardware_device = g_software_device = S_OK;
+  g_hardware_device = g_video_device = g_software_device = S_OK;
 }
 
 bool ThreadHasQueue() {
@@ -111,8 +113,12 @@ D3D11CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE type, HMODULE software,
                   UINT flags, const D3D_FEATURE_LEVEL* levels, UINT level_count,
                   UINT sdk_version, ID3D11Device** device,
                   D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
-  const HRESULT hr =
+  HRESULT hr =
       type == D3D_DRIVER_TYPE_HARDWARE ? g_hardware_device : g_software_device;
+  if (SUCCEEDED(hr) && type == D3D_DRIVER_TYPE_HARDWARE &&
+      (flags & D3D11_CREATE_DEVICE_VIDEO_SUPPORT)) {
+    hr = g_video_device;
+  }
   if (FAILED(hr)) {
     return hr;
   }
@@ -259,6 +265,13 @@ TEST_F(WebviewPlatformTest, UsesTheQueueOfAnotherPlugin) {
 
   other = nullptr;
   EXPECT_TRUE((*platform)->graphics_context()->CreateCompositor());
+}
+
+TEST_F(WebviewPlatformTest, UsesHardwareWithoutVideoSupport) {
+  g_video_device = DXGI_ERROR_UNSUPPORTED;
+  g_software_device = E_FAIL;
+  const auto platform = WebviewPlatform::Create();
+  ASSERT_TRUE(platform) << platform.error().message();
 }
 
 TEST_F(WebviewPlatformTest, UsesASoftwareDeviceWithoutHardware) {

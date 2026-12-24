@@ -411,7 +411,7 @@ beginning.
 | `code` | `step` | What failed |
 | --- | --- | --- |
 | `unsupported_platform` | `windowsRuntime`, `graphicsCapture` | A part of Windows that exists since Windows 10 1809 |
-| | `direct3d11` | The graphics device, and the software device that replaces it on a computer without one |
+| | `direct3d11` | The graphics device, which needs no video support, and the software device that replaces it on a computer without one |
 | | `dispatcherQueue`, `compositor` | What the UI thread needs to draw. The plugin uses the dispatcher queue of your app or of another plugin if there is one |
 | `environment_creation_failed` | `environment` | Starting WebView2 |
 | `webview_creation_failed` | `messageWindow`, `controller`, `surface`, `capture` | Creating the webview and connecting it to Flutter |
