@@ -22,7 +22,8 @@ const _enabled = bool.fromEnvironment('RESTART_GRAPHICS_DRIVER');
 const _size = Size(640, 480);
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().defaultTestTimeout =
+      const Timeout(Duration(minutes: 2));
 
   testWidgets('the graphics driver restarts while a webview is open', (
     tester,
@@ -31,7 +32,17 @@ void main() {
     await page.open();
     await _restartGraphicsDriver();
 
-    await expectLater(page.controller.setSize(_size), throwsA(_deviceRemoved));
+    // Windows can say it a moment later.
+    Object? error;
+    await waitUntil(() async {
+      try {
+        await page.controller.setSize(_size);
+      } on PlatformException catch (e) {
+        error = e;
+      }
+      return error != null;
+    }, () => 'The open webview did not notice that its device is gone.');
+    expect(error, _deviceRemoved);
     await expectLater(page.controller.resume(), throwsA(_deviceRemoved));
     // The widget reports it by itself if the restart changed its size.
     expect(tester.takeException(), anyOf(isNull, _deviceRemoved));
@@ -50,12 +61,13 @@ Future<void> _restartGraphicsDriver() async {
   final restart = await Process.run('powershell', [
     '-NoProfile',
     '-Command',
-    r'Get-PnpDevice -Class Display -PresentOnly -Status OK | ForEach-Object { '
-        r'pnputil /restart-device $_.InstanceId; '
+    r'$displays = @(Get-PnpDevice -Class Display -PresentOnly -Status OK); '
+        r'if (!$displays) { throw "There is no display adapter." }; '
+        r'foreach ($display in $displays) { '
+        r'pnputil /restart-device $display.InstanceId; '
         r'if ($LASTEXITCODE) { exit $LASTEXITCODE } }',
   ]);
   expect(restart.exitCode, 0, reason: '${restart.stdout}${restart.stderr}');
-  expect(restart.stdout, contains('restarted successfully'));
 }
 
 final _deviceRemoved = isA<PlatformException>()
