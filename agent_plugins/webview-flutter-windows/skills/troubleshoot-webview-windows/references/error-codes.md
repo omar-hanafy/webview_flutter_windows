@@ -12,7 +12,7 @@ The channel names below apply from 1.4.0 on. Older versions use
 | --- | --- | --- |
 | `environment_creation_failed` | `initialize`, `initializeEnvironment` | WebView2 environment could not be created: runtime missing, or user data folder locked/unwritable. |
 | `environment_already_initialized` | `initializeEnvironment` | Called while at least one controller is alive. The environment is reference counted; dispose all controllers first. |
-| `webview_creation_failed` | `initialize` | Environment exists but the webview/controller could not be created. `0x8007139F` in the message: another environment uses the same user data folder with different options, for example `webview_windows` in the same app. |
+| `webview_creation_failed` | `initialize` | Environment exists but the webview/controller could not be created. `0x8007139F` in the message (`-0x7ff8ec61` before 1.4.0): another environment uses the same user data folder with different options, for example `webview_windows` in the same app. |
 | `invalid_arguments` | `initializeEnvironment`, `dispose` | Malformed method-channel arguments (usually an app/package version mismatch). |
 | `invalid_id` | `dispose` | Unknown texture id. |
 | `unsupported_platform` | `initialize`, `initializeEnvironment` | The Windows Runtime, UI thread dispatcher queue, graphics capture, or Direct3D device is unavailable. |
